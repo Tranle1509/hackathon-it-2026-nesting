@@ -36,7 +36,7 @@ cargo build --release --features only_final_svg
 ## Chạy
 
 ```
-# solver mạnh (v6, xếp theo khối): solver nền làm mức sàn, sparrow xếp các khối vài bộ rồi ghép dọc tấm vải; tổng 110 giây
+# solver mạnh (v7, xếp theo khối): solver nền làm mức sàn, sparrow xếp các khối vài bộ rồi ghép dọc tấm vải; tổng 110 giây
 python -m nest.solve_sparrow dataset/train/set_000000.json -o out/sol.json --svg out/sol.svg --time 110
 
 # solver nền (chỉ cần Python)
@@ -47,7 +47,7 @@ python -m nest.checker dataset/train/set_000000.json out/sol.json
 
 # đo trên 20 bộ train
 python scripts/bench.py --count 20 --time 30 --angles 4 --jobs 10 --tag baseline_a4
-python scripts/bench_sparrow.py --count 20 --time 110 --parallel-sets 1 --tag sparrow_v6
+python scripts/bench_sparrow.py --count 20 --time 110 --parallel-sets 1 --tag sparrow_v7
 python scripts/tune_sparrow.py --sets set_000000 set_000400 --time 50 --configs cold_5x4 inc_2x10
 
 # test checker với ví dụ trong đề
@@ -102,7 +102,8 @@ trùng khớp tuyệt đối với `nest/checker.py`.
 | `nest/solve.py` | Lệnh giải 1 bộ bằng solver nền; luôn tự kiểm tra lại và bỏ bộ lỗi trước khi xuất |
 | `nest/sparrow_bridge.py` | Chuyển đề sang định dạng sparrow (khe 1,02 mm, xoay tự do), chạy/dừng tiến trình sparrow, đọc kết quả về float64; trượt "cửa sổ" 6000 mm dọc dải để giữ nhiều bộ đủ nhất |
 | `nest/blocks.py` | Xếp theo khối: chọn cỡ khối, ghép khối bằng knapsack, lắp khối thành đáp án |
-| `nest/solve_sparrow.py` | `solve()` = v6 (mức sàn → pha 1 xếp các cỡ khối song song → ghép → pha 2 nén thêm các khối rẻ nhất + 1 lượt nối cả tấm); `solve_strip()` = v5: mức sàn bằng solver nền → pha 1 dò các số bộ có cửa (≤ 84% trần) song song → pha 2 mọi lượt đua vào số bộ kế tiếp: lượt "tiếp" (từ dải n+1 ngắn nhất) và lượt "nối" (từ n bộ + 1 bộ) |
+| `scripts/tune_blocks.py` | So sánh cỡ khối / cách chia luồng bằng "số bộ lẻ" |
+| `nest/solve_sparrow.py` | `solve()` = v7 (mức sàn → pha 1 xếp các cỡ khối ~30 mảnh song song → ghép → pha 2 nén thêm 2 khối rẻ nhất, thử 2 khối lớn + 1 lượt nối cả tấm); `solve_strip()` = v5: mức sàn bằng solver nền → pha 1 dò các số bộ có cửa (≤ 84% trần) song song → pha 2 mọi lượt đua vào số bộ kế tiếp: lượt "tiếp" (từ dải n+1 ngắn nhất) và lượt "nối" (từ n bộ + 1 bộ) |
 | `scripts/tune_sparrow.py` | So sánh cách chia luồng / kiểu khởi đầu bằng độ dài dải cho n+1 bộ |
 | `patches/sparrow-target-width.patch` | Phần sửa trong sparrow: `--target-width` (dừng sớm khi dải vừa tấm vải) |
 | `nest/render.py` | Vẽ SVG (trục y hướng lên như đề) |
@@ -129,8 +130,21 @@ Solver mạnh (20 bộ train như trên, máy 16 nhân / 22 luồng):
 | sparrow v4: mức sàn + "đua" + dừng sớm khi vừa vải | ≤ 108 s | 76,8% | 369 | 20/20 |
 | sparrow v5: v4 + lượt "nối" + bỏ số bộ vô vọng | ≤ 108 s | 77,3% | 370 | 20/20 |
 | **sparrow v6: xếp theo khối + ghép bằng knapsack** | ≤ 108 s | **81,4%** | **390** | 20/20 |
+| sparrow v7: v6 với khối ~30 mảnh, pha 2 thử thêm khối lớn | ≤ 108 s | 81,4% | 390 | 20/20 |
 
 v6 không kém v5 ở bộ nào, hơn ở 17/20 bộ (`set_000250` +3, `set_000600` +2). So với solver nền: +48 bộ trên 20 bộ đề.
+
+v7 cho kết quả trùng v6 ở cả 20 bộ (lợi ~1% về mm/bộ khi tinh chỉnh chưa đủ để thêm trọn 1 bộ); giữ v7 vì đa dạng hơn.
+
+Tinh chỉnh khối (`scripts/tune_blocks.py`, 6 bộ, 45 giây, đo "số bộ lẻ" = 6000 mm ÷ mm/bộ tốt nhất):
+
+| Cấu hình | Tổng n (6 bộ) | Số bộ lẻ so với cấu hình tốt nhất từng bộ |
+|---|---|---|
+| 5 lượt × 4 luồng, khối ~30 mảnh | **91** | **99,8%** |
+| 5 × 4, khối ~60 mảnh (v6) | 90 | 98,9% |
+| 5 × 4, khối ~120 mảnh | 88 | 98,9% (nhưng tốt nhất ở `set_000950`) |
+| 10 × 2, 5 cỡ khối × 2 seed | 89 | 98,8% |
+| 10 × 2, 10 cỡ khối | 89 | 98,1% |
 
 **Vì sao xếp theo khối tốt hơn:** mọi bộ giống hệt nhau, nên thay vì bắt sparrow xếp một lúc 300–400 mảnh, ta xếp
 khối m bộ (~60 mảnh) thật chặt rồi lặp lại dọc tấm vải. Với cùng thời gian, sparrow hội tụ tốt hơn hẳn trên bài nhỏ
