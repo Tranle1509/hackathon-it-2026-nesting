@@ -1,6 +1,6 @@
 """Solvers that drive sparrow.
 
-solve()        v6, block packing (see nest/blocks.py) plus one whole-fabric "incremental" slot.
+solve()        v7, block packing (see nest/blocks.py) plus one whole-fabric "incremental" slot.
 solve_strip()  v5, whole-fabric racing scheduler with two kinds of warm start:
 
 1. A short greedy pass (blf) sets a floor: the answer is never worse.
@@ -189,6 +189,7 @@ def solve_strip(inst, time_limit=110, threads=None, margin=0.02, seed=0, log=Non
 
 
 BLOCK_PHASE_SHARE = 0.45   # share of the sparrow time for the first round of blocks
+REFINE_SLOTS = 2           # phase B: warm-started runs on the cheapest block sizes
 
 
 def solve(inst, time_limit=110, threads=None, margin=0.02, seed=0, log=None,
@@ -284,17 +285,24 @@ def solve(inst, time_limit=110, threads=None, margin=0.02, seed=0, log=None,
             reap()
         combine("pha 1")
 
-        # phase B: refine the cheapest block sizes, plus one whole-fabric incremental run
+        # phase B: refine the two cheapest block sizes, try large blocks not seen yet,
+        # plus one whole-fabric incremental run
         if block and best["n"] < cap:
             ranked = sorted(block, key=lambda m: (block[m][0] + sep) / m)
-            plan = [ranked[i % min(3, len(ranked))] for i in range(slots - 1)]
-            plan.sort(key=lambda m: ranked.index(m))
-            for m in plan:
+            refine = ranked[:REFINE_SLOTS]
+            fresh = [m for m in bk.pick_block_sizes(inst, 2 * slots, cap, target=bk.LARGE_BLOCK_PIECES,
+                                                    max_pieces=4 * bk.LARGE_BLOCK_PIECES) if m not in block]
+            fresh = fresh[:max(0, slots - 1 - len(refine))]
+            refine += [ranked[i % len(ranked)] for i in range(slots - 1 - len(refine) - len(fresh))]
+            for m in refine:
                 start("b", m, deadline, block[m][1])
+            for m in fresh:
+                start("b", m, deadline)
             if best["src"] != "solver nền":
                 start("n", best["n"] + 1, deadline, sb.to_sparrow_solution(inst, best["sol"], 1),
                       inst.L - TARGET_SLACK)
-            say(f"[{clock():5.1f}s] pha 2: nén thêm khối {plan}, 1 lượt nối {best['n'] + 1} bộ cả tấm")
+            say(f"[{clock():5.1f}s] pha 2: nén thêm khối {refine}, thử khối lớn {fresh}, "
+                f"1 lượt nối {best['n'] + 1} bộ cả tấm")
             while running and time.time() < hard_stop:
                 time.sleep(POLL)
                 reap()

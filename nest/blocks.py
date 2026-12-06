@@ -9,16 +9,17 @@ from collections import Counter, defaultdict
 
 from . import sparrow_bridge as sb
 
-TARGET_BLOCK_PIECES = 60     # block sizes are chosen around this many pieces
+TARGET_BLOCK_PIECES = 30     # phase A block sizes are chosen around this many pieces (tuned: 30 > 60 > 120)
+LARGE_BLOCK_PIECES = 120     # phase B also tries a few large blocks, which win on some instances
 MAX_BLOCK_PIECES = 150
 KNAPSACK_UNIT = 0.1          # mm
 
 
-def pick_block_sizes(inst, k, cap):
-    """k block sizes (sets per block) whose piece counts are closest to TARGET_BLOCK_PIECES."""
+def pick_block_sizes(inst, k, cap, target=TARGET_BLOCK_PIECES, max_pieces=MAX_BLOCK_PIECES):
+    """k block sizes (sets per block) whose piece counts are closest to `target` pieces."""
     p = inst.pieces_per_set
-    cands = [m for m in range(1, max(1, cap) + 1) if m == 1 or m * p <= MAX_BLOCK_PIECES]
-    cands.sort(key=lambda m: (abs(math.log(m * p / TARGET_BLOCK_PIECES)), m))
+    cands = [m for m in range(1, max(1, cap) + 1) if m == 1 or m * p <= max_pieces]
+    cands.sort(key=lambda m: (abs(math.log(m * p / target)), m))
     return sorted(cands[:k])
 
 
