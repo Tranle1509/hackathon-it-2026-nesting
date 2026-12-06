@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+
+# Public dataset: clone it from https://github.com/miqua2308/ITHackathon (see README)
+dataset/
+
+# Third-party engines and their builds: rebuilt from source + patches/ (see README)
+engines/
+
+# Generated answers, SVGs and benchmark results
+out/
+
+# Local Claude settings (keep only the dev-server launch config)
+.claude/*
+!.claude/launch.json
