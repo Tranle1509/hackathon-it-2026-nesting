@@ -1,0 +1,177 @@
+# IT Hackathon 2026 – Xếp mảnh rập lên vải (bản thử nghiệm)
+
+Bản nghiên cứu sơ khởi: checker chính xác, solver nền (baseline), solver dùng động cơ sparrow, công cụ đo trên bộ train
+và công cụ chuyển đáp án sang định dạng trang demo của cuộc thi.
+
+> **Lưu ý thể lệ (Điều 9, 10, 22):** mã vòng chung kết phải viết trong 24 giờ thi. Mã này chỉ dùng lại được
+> nếu đã công khai trước 26/12/2026 và khai báo, và phần đó không được tính điểm sáng tạo/kỹ thuật.
+> Mã được viết với sự hỗ trợ của Claude (Anthropic) – nhớ khai báo công cụ AI.
+> sparrow (MIT) và jagua-rs (MPL-2.0) là mã nguồn mở của bên thứ ba – phải khai báo nếu dùng.
+
+## Cài đặt
+
+```
+python -m pip install numpy scipy shapely
+git clone https://github.com/miqua2308/ITHackathon.git dataset
+```
+
+Động cơ sparrow (cần Rust). Trên Windows dùng bộ công cụ GNU; `dlltool` lấy từ llvm-tools của Rust:
+
+```
+rustup-init.exe -y --default-host x86_64-pc-windows-gnu --profile minimal
+rustup component add llvm-tools
+mkdir engines\llvm-dlltool
+copy %USERPROFILE%\.rustup\toolchains\stable-x86_64-pc-windows-gnu\lib\rustlib\x86_64-pc-windows-gnu\bin\llvm-ar.exe engines\llvm-dlltool\dlltool.exe
+git clone https://github.com/JeroenGar/sparrow.git engines\sparrow
+cd engines\sparrow
+git checkout 6186a79
+git apply ..\..\patches\sparrow-target-width.patch
+set PATH=..\llvm-dlltool;%PATH%
+cargo build --release --features only_final_svg
+```
+
+`patches/sparrow-target-width.patch` là phần đội sửa trong sparrow: thêm tùy chọn `--target-width` để sparrow **dừng ngay khi dải
+đã vừa tấm vải** (≤ 6000 mm) thay vì nén tiếp vô ích; nhờ vậy CPU được chuyển sang thử thêm bộ.
+
+## Chạy
+
+```
+# solver mạnh (v6, xếp theo khối): solver nền làm mức sàn, sparrow xếp các khối vài bộ rồi ghép dọc tấm vải; tổng 110 giây
+python -m nest.solve_sparrow dataset/train/set_000000.json -o out/sol.json --svg out/sol.svg --time 110
+
+# solver nền (chỉ cần Python)
+python -m nest.solve dataset/train/set_000000.json -o out/sol.json --svg out/sol.svg --time 60
+
+# kiểm tra một đáp án bất kỳ (theo đúng luật trong đề)
+python -m nest.checker dataset/train/set_000000.json out/sol.json
+
+# đo trên 20 bộ train
+python scripts/bench.py --count 20 --time 30 --angles 4 --jobs 10 --tag baseline_a4
+python scripts/bench_sparrow.py --count 20 --time 110 --parallel-sets 1 --tag sparrow_v6
+python scripts/tune_sparrow.py --sets set_000000 set_000400 --time 50 --configs cold_5x4 inc_2x10
+
+# test checker với ví dụ trong đề
+python scripts/test_checker.py
+
+# chuyển đáp án sang file nạp được trên trang demo
+python scripts/to_site.py dataset/train/set_000000.json out/sol.json out/sol_site.json
+```
+
+## Web demo của đội
+
+```
+python web/server.py --port 8000
+```
+
+Mở http://127.0.0.1:8000 rồi:
+
+1. **Bộ rập:** chọn 1 trong 1000 bộ train, mở tệp JSON hoặc dán JSON. Trang hiện kích thước vải, số loại mảnh, diện tích 1 bộ,
+   trần theo diện tích và hình từng loại mảnh.
+2. **Thuật toán:** "Nhanh" (solver nền) hoặc "Mạnh" (sparrow), chỉnh thời gian tối đa (≤ 115 giây), bấm **Xếp vải**.
+3. **Kết quả:** số bộ, % dùng vải, vải thừa, thời gian, trạng thái checker; sơ đồ phóng to/kéo được, rê chuột xem mảnh,
+   bấm vào mảnh để làm nổi cả bộ.
+4. **Các lần chạy:** bảng so sánh các lần chạy (vd. Nhanh vs Mạnh trên cùng bộ), tải JSON đáp án hoặc JSON cho trang BTC.
+5. **Chấm tệp đáp án:** tải lên một JSON đầu ra bất kỳ để chấm bằng checker; nếu sai, trang liệt kê từng vi phạm
+   (mảnh ra ngoài vải, khe < 1 mm, thiếu mảnh, mảnh bị méo/lật…).
+
+Máy chủ chỉ dùng thư viện chuẩn Python (`web/server.py`), giao diện là HTML/CSS/JS thuần (`web/static/`).
+Mỗi lần chỉ chạy một tác vụ xếp vì cả hai thuật toán dùng gần hết nhân CPU.
+
+## Kiểm tra trên trang demo (https://it-hackathon-2026.vercel.app/)
+
+1. Mở file đầu vào (ví dụ `dataset/train/set_000000.json`) bằng Notepad, copy toàn bộ, **dán vào ô "JSON đầu vào"**.
+   Đừng dùng nút "Mở tệp JSON": nút này đổi tên mảnh thành A, B, C… và trùng tên với bộ mẫu, khiến bước sau báo "Không tìm thấy mảnh".
+2. Bấm **"Nạp bố trí"**, chọn file `*_site.json` tạo bằng `scripts/to_site.py`.
+3. Xem số **"Vi phạm"**, rồi bấm **"Nộp"** để xem số bộ, vải thừa và trạng thái.
+
+Điểm khác của trang demo so với đề (đã kiểm tra mã nguồn trang):
+- Chỉ tự nhận ra góc xoay 0/90/180/270°; góc khác phải kèm trường `rotation` (độ, 0–<360), `x`, `y` (`to_site.py` đã thêm).
+- Giới hạn tối đa **400 mảnh** trên tấm vải.
+- Khi xuất, trang ghi `piece_id` dạng `A1`, `A2`… (tên loại + số thứ tự), khác với đề (`piece_id` = tên loại).
+
+Đã đối chiếu: đáp án 29 bộ của `set_000000` được trang chấm **HỢP LỆ, 29 bộ, vải thừa 1.723.078,985 mm²**,
+trùng khớp tuyệt đối với `nest/checker.py`.
+
+## Cấu trúc
+
+| File | Nội dung |
+|---|---|
+| `nest/geometry.py` | Đọc JSON, diện tích, phép xoay + dời, khớp cứng (rigid fit) như checker của BTC |
+| `nest/checker.py` | Checker vector: bản sao cứng (ε = 1e-6), nằm trong vải, khe ≥ 1 mm, đủ bộ |
+| `nest/blf.py` | Solver nền: nở mảnh 0,5 mm, chia dải 1 mm, xếp tham lam theo "biên phải" (frontier) |
+| `nest/solve.py` | Lệnh giải 1 bộ bằng solver nền; luôn tự kiểm tra lại và bỏ bộ lỗi trước khi xuất |
+| `nest/sparrow_bridge.py` | Chuyển đề sang định dạng sparrow (khe 1,02 mm, xoay tự do), chạy/dừng tiến trình sparrow, đọc kết quả về float64; trượt "cửa sổ" 6000 mm dọc dải để giữ nhiều bộ đủ nhất |
+| `nest/blocks.py` | Xếp theo khối: chọn cỡ khối, ghép khối bằng knapsack, lắp khối thành đáp án |
+| `nest/solve_sparrow.py` | `solve()` = v6 (mức sàn → pha 1 xếp các cỡ khối song song → ghép → pha 2 nén thêm các khối rẻ nhất + 1 lượt nối cả tấm); `solve_strip()` = v5: mức sàn bằng solver nền → pha 1 dò các số bộ có cửa (≤ 84% trần) song song → pha 2 mọi lượt đua vào số bộ kế tiếp: lượt "tiếp" (từ dải n+1 ngắn nhất) và lượt "nối" (từ n bộ + 1 bộ) |
+| `scripts/tune_sparrow.py` | So sánh cách chia luồng / kiểu khởi đầu bằng độ dài dải cho n+1 bộ |
+| `patches/sparrow-target-width.patch` | Phần sửa trong sparrow: `--target-width` (dừng sớm khi dải vừa tấm vải) |
+| `nest/render.py` | Vẽ SVG (trục y hướng lên như đề) |
+| `scripts/bench.py`, `scripts/bench_sparrow.py` | Đo n, tỉ lệ dùng vải, thời gian trên nhiều bộ train |
+| `nest/site_format.py`, `scripts/to_site.py` | Chuyển đáp án sang file nạp được trên trang demo |
+| `web/server.py`, `web/static/` | Web demo: chọn bộ rập, xếp, xem sơ đồ, so sánh, chấm và tải đáp án |
+
+## Kết quả
+
+Solver nền (20 bộ train, 30 giây/bộ):
+
+| Phiên bản | Tỉ lệ dùng vải TB | Tổng n | Hợp lệ |
+|---|---|---|---|
+| Baseline, 4 góc (0/90/180/270°) | **71,5%** | 342 | 20/20 |
+| Baseline, 8 góc | 71,0% | 339 | 20/20 |
+| Baseline, 16 góc | 66,1% | 306 | 20/20 |
+
+Solver mạnh (20 bộ train như trên, máy 16 nhân / 22 luồng):
+
+| Phiên bản | Thời gian/bộ | Tỉ lệ dùng vải TB | Tổng n | Hợp lệ |
+|---|---|---|---|---|
+| Solver nền, 4 góc | 30 s | 71,5% | 342 | 20/20 |
+| sparrow v1: thử 4 số bộ song song, 2 bộ đề chạy cùng lúc | 90 s | 75,8% | 363 | 20/20 |
+| sparrow v4: mức sàn + "đua" + dừng sớm khi vừa vải | ≤ 108 s | 76,8% | 369 | 20/20 |
+| sparrow v5: v4 + lượt "nối" + bỏ số bộ vô vọng | ≤ 108 s | 77,3% | 370 | 20/20 |
+| **sparrow v6: xếp theo khối + ghép bằng knapsack** | ≤ 108 s | **81,4%** | **390** | 20/20 |
+
+v6 không kém v5 ở bộ nào, hơn ở 17/20 bộ (`set_000250` +3, `set_000600` +2). So với solver nền: +48 bộ trên 20 bộ đề.
+
+**Vì sao xếp theo khối tốt hơn:** mọi bộ giống hệt nhau, nên thay vì bắt sparrow xếp một lúc 300–400 mảnh, ta xếp
+khối m bộ (~60 mảnh) thật chặt rồi lặp lại dọc tấm vải. Với cùng thời gian, sparrow hội tụ tốt hơn hẳn trên bài nhỏ
+(vd. `set_000000`: khối 3 bộ đạt mật độ 85,7% sau 40 giây, cả tấm chỉ ~81% sau 100 giây); đường ranh thẳng giữa các
+khối gần như không tốn gì. Các khối cỡ khác nhau được ghép bằng bài toán cái túi không giới hạn (độ phân giải 0,1 mm).
+
+| Bộ đề | Trần diện tích | Solver nền | v1 | v5 | v6 | % dùng vải (v6) |
+|---|---|---|---|---|---|---|
+| `set_000000` | 35,9 | 27 | 29 | 29 | **30** | 83,6% |
+| `set_000050` | 23,6 | 17 | 18 | 18 | **19** | 80,7% |
+| `set_000100` | 21,0 | 15 | 16 | 16 | **17** | 80,8% |
+| `set_000150` | 10,8 | 7 | 8 | 8 | **9** | 83,3% |
+| `set_000200` | 25,0 | 17 | 17 | 19 | **20** | 80,0% |
+| `set_000250` | 42,0 | 30 | 33 | 33 | **36** | 85,7% |
+| `set_000300` | 21,9 | 16 | 17 | 17 | **18** | 82,2% |
+| `set_000350` | 12,1 | 9 | 9 | 9 | **9** | 74,6% |
+| `set_000400` | 36,9 | 28 | 29 | 30 | **31** | 84,0% |
+| `set_000450` | 36,4 | 26 | 25 | 28 | **29** | 79,8% |
+| `set_000500` | 12,9 | 9 | 10 | 10 | **10** | 77,8% |
+| `set_000550` | 12,5 | 9 | 9 | 9 | **10** | 80,1% |
+| `set_000600` | 37,1 | 25 | 29 | 29 | **31** | 83,6% |
+| `set_000650` | 18,9 | 13 | 15 | 15 | **16** | 84,8% |
+| `set_000700` | 35,0 | 26 | 27 | 27 | **28** | 80,0% |
+| `set_000750` | 11,0 | 8 | 8 | 9 | **9** | 81,7% |
+| `set_000800` | 17,6 | 12 | 13 | 13 | **14** | 79,6% |
+| `set_000850` | 16,8 | 12 | 13 | 13 | **14** | 83,3% |
+| `set_000900` | 20,5 | 15 | 16 | 16 | **17** | 83,0% |
+| `set_000950` | 28,8 | 21 | 22 | 22 | **23** | 80,0% |
+
+Thử nghiệm tinh chỉnh (`scripts/tune_sparrow.py`, 6 bộ, 50 giây cho n+1 bộ, đo độ dài dải so với tấm vải):
+
+| Cách dùng 20 luồng | Dải TB | Ghi chú |
+|---|---|---|
+| 5 lượt × 4 luồng, xếp từ đầu | 102,5% | tốt nhất ở bộ ít bộ (n+1 = 9, 16) |
+| 2 × 10, xếp từ đầu | 103,0% | |
+| 5 × 4, nối từ n bộ + 1 bộ | 102,9% | |
+| 2 × 10, nối từ n bộ + 1 bộ | 102,5% | tốt nhất ở bộ nhiều bộ (n+1 = 14, 23, 30, 31) |
+| 10 × 2, nối | 103,8% | chia quá vụn |
+
+→ v5 chạy cả hai kiểu song song (3 lượt "tiếp" + 2 lượt "nối") và chỉ thử số bộ ≤ 84% trần diện tích
+(v4 chưa bao giờ vượt 81,3%), các lượt thừa làm seed phụ.
+
+Ghi chú: ở hầu hết các bộ, dải cho n+1 bộ chỉ còn dài hơn tấm vải 1–3% sau 2 phút; muốn lên thêm bộ nữa cần thuật toán
+nén tốt hơn chứ không chỉ thêm thời gian (vd. `set_000000`: 30 bộ cần dải 6000 mm, tốt nhất đạt 6066 mm).
