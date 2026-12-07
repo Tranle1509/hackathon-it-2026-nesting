@@ -4,8 +4,11 @@ restart from the best block found so far (new seed every time)?
 For each instance and block size m: one shared phase-A block (cold run), then every config gets the same
 wall time on `slots` parallel slots; reports the shortest block width reached.
 
-Config "KxS" = chained runs of S seconds (K of them fit in the budget); "1x50" is today's single run.
-Usage: python scripts/tune_phaseb.py --cases set_000500:1 set_000350:1 --budget 50 --configs 1x50 3x16 5x10
+Config "KxS" = chained runs of S seconds (K of them fit in the budget); "1x50" is a single warm run.
+"cold" = every slot runs one cold sparrow run (new seed) for the whole budget, ignoring the phase-A block
+except as the width to beat. "halfS" = 2 slots cold for the whole budget, the others chained warm runs of
+S seconds.
+Usage: python scripts/tune_phaseb.py --cases set_000500:1 set_000350:1 --budget 50 --configs 1x50 3x16 cold
 """
 import argparse
 import os
@@ -22,7 +25,9 @@ ROOT = os.path.join(os.path.dirname(__file__), "..")
 OVERSHOOT = 2       # sparrow ends its current step after the time limit
 
 
-def chained(inst, m, warm, budget, chunk, slots, workers, seed):
+def chained(inst, m, warm, budget, chunk, slots, workers, seed, cold_slots=0):
+    """Best width after `budget` s: `cold_slots` slots run one cold run each for the whole budget, the
+    other slots chain warm runs of `chunk` s from the best block so far."""
     sep = sb.separation()
     ext = sb.to_ext(inst, m, sep, name=f"b{m}")
     best = (warm["strip_width"], warm)
@@ -35,7 +40,10 @@ def chained(inst, m, warm, budget, chunk, slots, workers, seed):
         if secs >= 4:
             running.add(sb.SparrowJob(ext, secs, workers, next(seeds), best[1]))
 
-    for _ in range(slots):
+    for _ in range(cold_slots):
+        running.add(sb.SparrowJob(ext, budget - OVERSHOOT, workers, next(seeds)))
+    cold = set(running)
+    for _ in range(slots - cold_slots):
         launch()
     while running:
         time.sleep(0.2)
@@ -44,8 +52,18 @@ def chained(inst, m, warm, budget, chunk, slots, workers, seed):
             sol = job.result()
             if sol and sol["strip_width"] < best[0]:
                 best = (sol["strip_width"], sol)
-            launch()
+            if job not in cold:
+                launch()
     return best[0]
+
+
+def parse(cfg, budget, slots):
+    """(chunk seconds, cold slots) of a config name."""
+    if cfg == "cold":
+        return budget, slots
+    if cfg.startswith("half"):
+        return int(cfg[4:]), 2
+    return int(re.fullmatch(r"\d+x(\d+)", cfg)[1]), 0
 
 
 def main():
@@ -72,8 +90,9 @@ def main():
         print(f"{name} m={m}: phase A widths {[round(s['strip_width'], 1) for s in sols]}, "
               f"start from {warm['strip_width']:.1f}", flush=True)
         for cfg in a.configs:
-            chunk = int(re.fullmatch(r"\d+x(\d+)", cfg)[1])
-            ws = [chained(inst, m, warm, a.budget, chunk, a.slots, a.workers, 100 * t + 1) for t in range(a.trials)]
+            chunk, cold = parse(cfg, a.budget, a.slots)
+            ws = [chained(inst, m, warm, a.budget, chunk, a.slots, a.workers, 100 * t + 1, cold)
+                  for t in range(a.trials)]
             gain = sum(1 - w / warm["strip_width"] for w in ws) / len(ws)
             total[cfg] += gain
             print(f"  {cfg:5s} best widths {[round(w, 1) for w in ws]}  mean squeeze {gain:.2%}", flush=True)

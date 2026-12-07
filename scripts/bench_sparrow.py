@@ -1,6 +1,7 @@
 """Benchmark the sparrow-based solver on the same training sample as scripts/bench.py.
 
-Usage: python scripts/bench_sparrow.py [--count 20] [--time 90] [--workers 2] [--parallel-sets 2] [--tag sparrow]
+Usage: python scripts/bench_sparrow.py [--count 20] [--time 110] [--parallel-sets 1] [--tag sparrow]
+                                      [--only set_000000 ...] [--set PHASE_B_CHUNK=30 ...]
 """
 import argparse
 import csv
@@ -27,7 +28,13 @@ def main():
     ap.add_argument("--parallel-sets", type=int, default=1, help="sets solved at once (1 = like the contest)")
     ap.add_argument("--tag", default="sparrow")
     ap.add_argument("--only", nargs="*", help="solve only these set names (e.g. set_000000)")
+    ap.add_argument("--set", nargs="*", default=[], metavar="NAME=VALUE",
+                    help="override solve_sparrow constants, e.g. PHASE_B_CHUNK=30")
     a = ap.parse_args()
+    for kv in a.set:
+        name, value = kv.split("=")
+        old = getattr(solve_sparrow, name)
+        setattr(solve_sparrow, name, type(old)(value))
 
     train = os.path.join(ROOT, "dataset", "train")
     files = sorted(os.listdir(train))
