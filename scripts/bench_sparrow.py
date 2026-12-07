@@ -26,12 +26,15 @@ def main():
     ap.add_argument("--threads", type=int, default=None, help="CPU threads per set (default: all but 2)")
     ap.add_argument("--parallel-sets", type=int, default=1, help="sets solved at once (1 = like the contest)")
     ap.add_argument("--tag", default="sparrow")
+    ap.add_argument("--only", nargs="*", help="solve only these set names (e.g. set_000000)")
     a = ap.parse_args()
 
     train = os.path.join(ROOT, "dataset", "train")
     files = sorted(os.listdir(train))
     step = max(1, len(files) // a.count)
     files = [os.path.join(train, f) for f in files[::step][:a.count]]
+    if a.only:
+        files = [f for f in files if os.path.splitext(os.path.basename(f))[0] in a.only]
     outdir = os.path.join(ROOT, "out", a.tag)
     os.makedirs(outdir, exist_ok=True)
 
@@ -39,10 +42,13 @@ def main():
         t0 = time.time()
         inst = load_instance(path)
         threads = a.threads or max(4, solve_sparrow.threads_available() // a.parallel_sets)
-        sol, _ = solve_sparrow.solve(inst, a.time, threads)
+        lines = []
+        sol, _ = solve_sparrow.solve(inst, a.time, threads, log=lines.append)
         secs = time.time() - t0
         res = check(inst, sol)
         name = os.path.splitext(os.path.basename(path))[0]
+        with open(os.path.join(outdir, name + ".log"), "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
         with open(os.path.join(outdir, name + ".json"), "w", encoding="utf-8") as f:
             json.dump(sol, f)
         with open(os.path.join(outdir, name + ".svg"), "w", encoding="utf-8") as f:
