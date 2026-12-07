@@ -31,7 +31,8 @@ cargo build --release --features only_final_svg
 ```
 
 `patches/sparrow-target-width.patch` là phần đội sửa trong sparrow: thêm tùy chọn `--target-width` để sparrow **dừng ngay khi dải
-đã vừa tấm vải** (≤ 6000 mm) thay vì nén tiếp vô ích; nhờ vậy CPU được chuyển sang thử thêm bộ.
+đã vừa tấm vải** (≤ 6000 mm) thay vì nén tiếp vô ích; nhờ vậy CPU được chuyển sang thử thêm bộ. Patch cũng thêm 2 tùy chọn chỉ
+dùng để đo: `--simpl-tolerance` (đơn giản hoá hình mảnh) và `--concavity-cutoff` (lấp khe hẹp); solver không dùng chúng.
 
 ## Chạy
 
@@ -104,9 +105,11 @@ trùng khớp tuyệt đối với `nest/checker.py`.
 | `nest/blocks.py` | Xếp theo khối: chọn cỡ khối, ghép khối bằng knapsack, trượt khối sát nhau / xoay 180° (`Lineups`), lắp khối thành đáp án |
 | `scripts/tune_blocks.py` | So sánh cỡ khối / cách chia luồng bằng "số bộ lẻ" |
 | `scripts/tune_phaseb.py` | So sánh lịch pha 2: 1 lượt dài hay nhiều lượt ngắn nối tiếp |
+| `scripts/tune_restart.py` | So sánh lịch pha 1: 1 lượt dài hay nhiều lượt ngắn (nhiều seed) |
+| `scripts/tune_sparrow_cfg.py` | So sánh cài đặt của sparrow: chia thời gian khám phá/nén, đơn giản hoá hình, lấp khe hẹp |
 | `nest/solve_sparrow.py` | `solve()` = v8 (mức sàn → pha 1 xếp các cỡ khối ~30 mảnh song song → ghép sát nhau → pha 2 nén đúng các khối cần cho n+1 bộ, lượt ~20 s); `solve_strip()` = v5: mức sàn bằng solver nền → pha 1 dò các số bộ có cửa (≤ 84% trần) song song → pha 2 mọi lượt đua vào số bộ kế tiếp: lượt "tiếp" (từ dải n+1 ngắn nhất) và lượt "nối" (từ n bộ + 1 bộ) |
 | `scripts/tune_sparrow.py` | So sánh cách chia luồng / kiểu khởi đầu bằng độ dài dải cho n+1 bộ |
-| `patches/sparrow-target-width.patch` | Phần sửa trong sparrow: `--target-width` (dừng sớm khi dải vừa tấm vải) |
+| `patches/sparrow-target-width.patch` | Phần sửa trong sparrow: `--target-width` (dừng sớm khi dải vừa tấm vải); `--simpl-tolerance`, `--concavity-cutoff` để đo |
 | `nest/render.py` | Vẽ SVG (trục y hướng lên như đề) |
 | `scripts/bench.py`, `scripts/bench_sparrow.py` | Đo n, tỉ lệ dùng vải, thời gian trên nhiều bộ train |
 | `nest/site_format.py`, `scripts/to_site.py` | Chuyển đáp án sang file nạp được trên trang demo |
@@ -152,6 +155,38 @@ v8 hơn v7 ở 3 bộ (`set_000400` 31 → 32, `set_000600` 31 → 32, `set_0009
 Lịch pha 2 (`scripts/tune_phaseb.py`, 3 bộ, 50 giây, 5 luồng, khởi đầu từ cùng một khối): 1 lượt 50 s nén được 1,80%,
 3 lượt 16 s 1,88%, 5 lượt 10 s 1,37%. Cùng một cỡ khối, chỉ đổi seed mà độ dài đã chênh ~3%, nên v8 chia lượt ~20 s để
 mỗi lượt sau bắt đầu từ khối tốt nhất.
+
+**Đã thử sau v8 nhưng không giữ** (đều nằm trong mức may rủi, nên solver vẫn là v8):
+
+| Thử nghiệm | Tổng n (20 bộ) | Ghi chú |
+|---|---|---|
+| v8 | **393** | |
+| Pha 2 gộp 2 khối đã trượt thành 1 khối rồi cho sparrow chạy tiếp | 392 | `set_000450` +1, `set_000400` và `set_000950` −1 (thiếu 17 mm; pha 1 kém may) |
+| Pha 1 dài hơn: 70% thời gian thay vì 45% | 392 | `set_000600` −1 (đạt 31,93 "bộ lẻ") |
+
+Pha 2 chỉ thêm được 1 bộ ở ~2/20 bộ đề; phần lớn kết quả đến từ pha 1. Nhiều bộ đề nằm sát ngưỡng (vd. `set_000600`
+31,93, `set_000350` 9,95, `set_000700` 28,95 "bộ lẻ"), nên chạy lại có thể lệch ±1 bộ chỉ vì seed. Log của solver giờ in
+"số bộ lẻ của các khối" (n + phần bộ tiếp theo đã vừa chỗ trống) để so cài đặt mượt hơn so với n.
+
+Khởi động lại ở pha 1 (`scripts/tune_restart.py`, 4 trường hợp, 40 giây, 5 luồng cùng một cỡ khối; độ dư so với khối
+ngắn nhất từng thấy, thấp hơn là tốt hơn): 1 lượt 40 s **0,89%**, 2 lượt 20 s 1,95%, 3 lượt 13 s 2,12%, 1 lượt 20 s rồi
+khởi đầu ấm 20 s 1,13%. Lượt dài thắng rõ, nên pha 1 giữ một lượt dài cho mỗi cỡ khối.
+
+Cài đặt của sparrow (`scripts/tune_sparrow_cfg.py`, 40 giây, 5 seed, độ dư của khối tốt nhất / trung vị):
+
+| Cài đặt | 4 trường hợp lượt 1 | 4 trường hợp lượt 2 |
+|---|---|---|
+| Mặc định (80% khám phá, 20% nén) | 0,91% / 2,30% | 0,70% / 1,82% |
+| 60% khám phá | 0,79% / 2,19% | 0,73% / 1,96% |
+| 40% khám phá | | 0,62% / 1,77% |
+| 90% khám phá | 0,88% / 2,48% | |
+| Không đơn giản hoá hình mảnh | 1,36% / 2,92% | |
+| Không lấp khe hẹp | 0,84% / 2,61% | |
+| Tắt cả hai | 1,47% / 2,90% | |
+
+Chia thời gian khám phá/nén không đổi gì rõ (±0,1%, đổi chiều giữa hai lượt). Đơn giản hoá hình (phình mảnh ≤ 0,1% diện
+tích) nên giữ: tắt nó thì sparrow chậm hẳn (36–51 đỉnh/mảnh) và khối dài hơn ~0,5%. Đo trên đáp án v8, khoảng cách tới mảnh
+gần nhất có trung vị 1,07–1,18 mm (luật: ≥ 1 mm), nên phần vải mất vì mảnh phình chỉ cỡ 0,2%.
 
 Tinh chỉnh khối (`scripts/tune_blocks.py`, 6 bộ, 45 giây, đo "số bộ lẻ" = 6000 mm ÷ mm/bộ tốt nhất):
 
