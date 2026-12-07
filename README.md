@@ -215,6 +215,11 @@ sau 38 giây, chu kỳ dài hơn khối thường 0–8% (`set_000000`, `set_000
 vẫn dài hơn 0,9–2,5%. Bắt đầu từ khối thường rồi ép tuần hoàn thêm 20 giây: ngắn thêm ~0,2%, so với ~0,1% khi chạy tiếp
 như cũ, vẫn trong mức may rủi. Nên bỏ hướng này; sparrow giữ nguyên bản vá cũ.
 
+Giới hạn góc xoay (`scripts/tune_sparrow_cfg.py --configs base d4 d8 aligned`, 6 trường hợp, 40 giây, 5 seed, 2 lượt;
+độ dư của khối tốt nhất / trung vị): xoay tự do **0,77% / 2,56%**, căn cạnh dài nhất theo mép vải (`aligned`: 2 cạnh dài
+nhất × 4 góc vuông) 1,32% / 2,61%, 8 góc 2,75% / 4,11%, 4 góc 2,99% / 4,06%. Giữ xoay tự do: sparrow cần các góc lệch
+nhỏ (các mảnh trong đề vốn lệch 0–2° so với trục) để mảnh khớp chặt.
+
 Tinh chỉnh khối (`scripts/tune_blocks.py`, 6 bộ, 45 giây, đo "số bộ lẻ" = 6000 mm ÷ mm/bộ tốt nhất):
 
 | Cấu hình | Tổng n (6 bộ) | Số bộ lẻ so với cấu hình tốt nhất từng bộ |
