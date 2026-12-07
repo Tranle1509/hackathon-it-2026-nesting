@@ -1,8 +1,8 @@
 diff --git a/cli/src/args.rs b/cli/src/args.rs
-index 60ae266..6ec36c4 100644
+index 60ae266..cfb099a 100644
 --- a/cli/src/args.rs
 +++ b/cli/src/args.rs
-@@ -31,6 +31,10 @@ pub struct MainCli {
+@@ -31,6 +31,18 @@ pub struct MainCli {
      /// Number of worker threads used by the separator
      #[arg(long)]
      pub workers: Option<NonZeroUsize>,
@@ -10,16 +10,32 @@ index 60ae266..6ec36c4 100644
 +    /// Stop as soon as a feasible solution is at most this wide
 +    #[arg(long, help = "Stop as soon as a feasible strip of at most this width is found")]
 +    pub target_width: Option<f32>,
++
++    /// Polygon simplification tolerance (largest relative inflation of an item); 0 disables it
++    #[arg(long, help = "Polygon simplification tolerance (default 0.001); 0 disables simplification")]
++    pub simpl_tolerance: Option<f32>,
++
++    /// Narrow concavities (relative width and area) up to this ratio are closed; 0 disables it
++    #[arg(long, help = "Close concavities narrower than this ratio (default 0.01); 0 keeps all concavities")]
++    pub concavity_cutoff: Option<f32>,
  }
  
  impl MainCli {
-@@ -45,5 +49,9 @@ impl MainCli {
+@@ -45,5 +57,17 @@ impl MainCli {
              config.expl_cfg.separator_config.n_workers = workers.get();
              config.cmpr_cfg.separator_config.n_workers = workers.get();
          }
 +        if let Some(target) = self.target_width {
 +            warn!("[MAIN] stopping early at target strip width: {target}");
 +            sparrow::config::set_target_width(target);
++        }
++        if let Some(t) = self.simpl_tolerance {
++            warn!("[MAIN] overriding polygon simplification tolerance: {t}");
++            config.poly_simpl_tolerance = if t > 0.0 { Some(t) } else { None };
++        }
++        if let Some(c) = self.concavity_cutoff {
++            warn!("[MAIN] overriding narrow concavity cutoff: {c}");
++            config.narrow_concavity_cutoff_ratio = if c > 0.0 { Some((c, c)) } else { None };
 +        }
      }
  }

@@ -48,7 +48,8 @@ class SparrowJob:
     target: stop as soon as a feasible strip of at most this width is found (needs our patched sparrow).
     """
 
-    def __init__(self, ext, seconds, workers=None, seed=0, warm=None, target=None, exe=SPARROW_EXE):
+    def __init__(self, ext, seconds, workers=None, seed=0, warm=None, target=None, exe=SPARROW_EXE,
+                 explore=None, extra=()):
         self.name = ext["name"]
         self.started = time.time()
         self.work = tempfile.mkdtemp(prefix="sparrow_")
@@ -59,7 +60,13 @@ class SparrowJob:
             payload["solution"] = warm
         with open(inp, "w", encoding="utf-8") as f:
             json.dump(payload, f)
-        cmd = [exe, "-i", inp, "-t", str(max(1, int(seconds))), "-s", str(seed)]
+        secs = max(2, int(seconds))
+        if explore is None:              # sparrow's default split: 80% exploration, 20% compression
+            cmd = [exe, "-i", inp, "-t", str(secs), "-s", str(seed)]
+        else:
+            e = min(secs - 1, max(1, round(secs * explore)))
+            cmd = [exe, "-i", inp, "-e", str(e), "-c", str(secs - e), "-s", str(seed)]
+        cmd += list(extra)
         if workers:
             cmd += ["--workers", str(workers)]
         if target is not None:
