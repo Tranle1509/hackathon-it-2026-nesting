@@ -199,8 +199,9 @@ def solve(inst, time_limit=110, threads=None, margin=0.02, seed=0, log=None,
 
     1. greedy floor (blf);
     2. phase A: one sparrow run per block size m (m sets in the shortest strip), in parallel; spare slots
-       run a second seed of the most promising sizes. The best mix of blocks along the fabric is a
-       knapsack (blocks.best_combination);
+       run a second seed of the most promising sizes. The best line-up of blocks along the fabric is a
+       knapsack over block sizes in which neighbouring blocks slide together until their pieces are
+       SEAM_CLEAR apart, and a block may be turned 180 degrees for a better seam (blocks.Lineups);
     3. phase B aims at n + 1 sets: the shortest mix of blocks for n + 1 sets overshoots the fabric by
        some mm, so every block size in that mix needs the same relative squeeze. All slots run ~20 s
        sparrow runs on those sizes (most used first), each warm-started from the best block so far with
@@ -230,6 +231,7 @@ def solve(inst, time_limit=110, threads=None, margin=0.02, seed=0, log=None,
         return best["sol"], best["n"]
 
     block = {}        # m -> (width, sparrow solution) of the shortest strip for m sets
+    shapes = {}       # m -> that block upright and turned 180 degrees, with the profiles of its edges
     running = {}      # SparrowJob -> m
 
     def start(m, until, warm=None, target=None):
@@ -247,17 +249,27 @@ def solve(inst, time_limit=110, threads=None, margin=0.02, seed=0, log=None,
     def widths():
         return {m: w for m, (w, _) in block.items()}
 
+    def lineups():
+        return bk.Lineups([st for m in sorted(shapes) for st in shapes[m]], inst.L, sep)
+
     def combine(stage):
-        ws = widths()
-        n, counts = bk.best_combination(ws, inst.L, sep)
-        if not counts or n <= best["n"]:
+        lu = lineups()
+        n, seq = lu.best()
+        if n <= best["n"]:
             return
-        cand = bk.assemble(inst, {m: s for m, (_, s) in block.items()}, counts, sep)
+        cand = lu.assemble(inst, seq)
         res = check(inst, cand)
+        say(f"[{clock():5.1f}s] {stage}: ghép {lu.describe(seq)} = {n} bộ, "
+            f"checker {'hợp lệ' if res['valid'] else 'LỖI'}")
+        if not res["valid"]:                    # safety net: the plain wall-to-wall line-up
+            ws = widths()
+            n, counts = bk.best_combination(ws, inst.L, sep)
+            cand = bk.assemble(inst, {m: s for m, (_, s) in block.items()}, counts, sep)
+            res = check(inst, cand)
+            say(f"[{clock():5.1f}s] {stage}: ghép không trượt {bk.describe(counts, ws)} = {n} bộ, "
+                f"checker {'hợp lệ' if res['valid'] else 'LỖI'}")
         if res["valid"] and res["n"] > best["n"]:
             best["sol"], best["n"], best["src"] = cand, res["n"], "khối"
-        say(f"[{clock():5.1f}s] {stage}: ghép {bk.describe(counts, ws)} = {n} bộ, "
-            f"checker {'hợp lệ' if res['valid'] else 'LỖI'}")
 
     def reap():
         """Collects finished runs; True if any block got shorter."""
@@ -271,6 +283,7 @@ def solve(inst, time_limit=110, threads=None, margin=0.02, seed=0, log=None,
             mark = ""
             if m not in block or w < block[m][0]:
                 block[m] = (w, sol)
+                shapes[m] = bk.shapes_of(inst, m, sol)
                 better, mark = True, " *"
             say(f"[{clock():5.1f}s]   khối {m} bộ: dài {w:7.1f} mm = {(w + sep) / m:6.1f} mm/bộ{mark}")
         return better
@@ -281,9 +294,11 @@ def solve(inst, time_limit=110, threads=None, margin=0.02, seed=0, log=None,
         if goal > cap or not block:
             return
         ws = widths()
-        over, counts = bk.plan(ws, goal, inst.L, sep)
-        if not counts:
+        lu = lineups()
+        over, seq = lu.plan(goal)
+        if not seq:
             return
+        counts = lu.counts(seq)
         share = {m: c * ws[m] for m, c in counts.items()}      # mm of the fabric each size takes
         squeeze = max(0.0, over) / sum(share.values())
         busy = Counter(running.values())
@@ -296,7 +311,7 @@ def solve(inst, time_limit=110, threads=None, margin=0.02, seed=0, log=None,
             busy[m] += 1
             started.append(f"{m}→{target:.0f}")
         if started:
-            say(f"[{clock():5.1f}s] pha 2: {goal} bộ cần {bk.describe(counts, ws)}, dư {over:.1f} mm "
+            say(f"[{clock():5.1f}s] pha 2: {goal} bộ cần {lu.describe(seq)}, dư {over:.1f} mm "
                 f"(nén {squeeze:.2%}); chạy khối {', '.join(started)} mm")
 
     try:
