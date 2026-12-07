@@ -197,7 +197,7 @@ def solve(inst, time_limit=110, threads=None, margin=0.02, seed=0, log=None,
           baseline_seconds=BASELINE_SECONDS, workers_each=WORKERS_EACH):
     """v8, block packing aimed at one more set. Returns (solution, n); time_limit is the wall-clock budget.
 
-    1. greedy floor (blf);
+    1. greedy floor (blf), on the main thread while phase A runs;
     2. phase A: one sparrow run per block size m (m sets in the shortest strip), in parallel; spare slots
        run a second seed of the most promising sizes. The best line-up of blocks along the fabric is a
        knapsack over block sizes in which neighbouring blocks slide together until their pieces are
@@ -221,15 +221,7 @@ def solve(inst, time_limit=110, threads=None, margin=0.02, seed=0, log=None,
     sep = sb.separation(margin)
     seeds = itertools.count(seed + 1)
 
-    angles = [k * math.pi / 2 for k in range(4)]
-    base_sol, _ = blf.solve(inst, time_limit=baseline_seconds, angles=angles)
-    base_res = check(inst, base_sol)
-    best = {"sol": base_sol if base_res["valid"] else {"placements": []},
-            "n": base_res["n"] if base_res["valid"] else 0, "src": "solver nền"}
-    say(f"[{clock():5.1f}s] solver nền: {best['n']} bộ (trần diện tích {ub:.2f})")
-    if best["n"] >= cap:
-        return best["sol"], best["n"]
-
+    best = {"sol": {"placements": []}, "n": 0, "src": "solver nền"}
     block = {}        # m -> (width, sparrow solution) of the shortest strip for m sets
     shapes = {}       # m -> that block upright and turned 180 degrees, with the profiles of its edges
     running = {}      # SparrowJob -> m
@@ -321,6 +313,16 @@ def solve(inst, time_limit=110, threads=None, margin=0.02, seed=0, log=None,
         for m in runs:
             start(m, phase_a_end)
         say(f"[{clock():5.1f}s] pha 1: xếp khối m = {runs} bộ song song ({inst.pieces_per_set} mảnh/bộ)")
+
+        # the greedy floor runs on the main thread while sparrow packs the blocks
+        base_sol, _ = blf.solve(inst, time_limit=baseline_seconds, angles=[k * math.pi / 2 for k in range(4)])
+        base_res = check(inst, base_sol)
+        if base_res["valid"]:
+            best["sol"], best["n"] = base_sol, base_res["n"]
+        say(f"[{clock():5.1f}s] solver nền: {best['n']} bộ (trần diện tích {ub:.2f})")
+        if best["n"] >= cap:
+            return best["sol"], best["n"]
+
         while running and time.time() < hard_stop:
             time.sleep(POLL)
             reap()
