@@ -7,7 +7,7 @@ const OTHER = "#c9c1b2";
 const ENGINE_LABEL = { fast: "Nhanh (solver nền)", strong: "Mạnh (sparrow)", upload: "Tệp tải lên" };
 const ENGINE_SHORT = { fast: "Nhanh", strong: "Mạnh", upload: "Tệp tải lên" };
 const DEFAULT_TIME = { fast: 20, strong: 110 };
-const PAD = { left: 290, right: 60, top: 50, bottom: 170 };   // mm around the sheet, for axis labels
+const PAD = { left: 290, right: 140, top: 50, bottom: 170 };   // mm around the sheet, for axis labels
 
 const state = {
   info: null,
