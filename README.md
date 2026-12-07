@@ -49,6 +49,7 @@ python -m nest.checker dataset/train/set_000000.json out/sol.json
 # đo trên 20 bộ train
 python scripts/bench.py --count 20 --time 30 --angles 4 --jobs 10 --tag baseline_a4
 python scripts/bench_sparrow.py --count 20 --time 110 --parallel-sets 1 --tag sparrow_v8   # thêm --only set_000400 ... để chạy vài bộ
+python scripts/bench_sparrow.py --tag thu --set PHASE_B_CHUNK=30   # đổi tạm một hằng số của solve_sparrow khi đo
 python scripts/tune_sparrow.py --sets set_000000 set_000400 --time 50 --configs cold_5x4 inc_2x10
 
 # test checker với ví dụ trong đề
@@ -104,10 +105,10 @@ trùng khớp tuyệt đối với `nest/checker.py`.
 | `nest/sparrow_bridge.py` | Chuyển đề sang định dạng sparrow (khe 1,02 mm, xoay tự do), chạy/dừng tiến trình sparrow, đọc kết quả về float64; trượt "cửa sổ" 6000 mm dọc dải để giữ nhiều bộ đủ nhất |
 | `nest/blocks.py` | Xếp theo khối: chọn cỡ khối, ghép khối bằng knapsack, trượt khối sát nhau / xoay 180° (`Lineups`), lắp khối thành đáp án |
 | `scripts/tune_blocks.py` | So sánh cỡ khối / cách chia luồng bằng "số bộ lẻ" |
-| `scripts/tune_phaseb.py` | So sánh lịch pha 2: 1 lượt dài hay nhiều lượt ngắn nối tiếp |
+| `scripts/tune_phaseb.py` | So sánh lịch pha 2: 1 lượt dài hay nhiều lượt ngắn nối tiếp, chạy tiếp từ khối tốt nhất hay chạy lại từ đầu |
 | `scripts/tune_restart.py` | So sánh lịch pha 1: 1 lượt dài hay nhiều lượt ngắn (nhiều seed) |
 | `scripts/tune_sparrow_cfg.py` | So sánh cài đặt của sparrow: chia thời gian khám phá/nén, đơn giản hoá hình, lấp khe hẹp |
-| `nest/solve_sparrow.py` | `solve()` = v8 (mức sàn → pha 1 xếp các cỡ khối ~30 mảnh song song → ghép sát nhau → pha 2 nén đúng các khối cần cho n+1 bộ, lượt ~20 s); `solve_strip()` = v5: mức sàn bằng solver nền → pha 1 dò các số bộ có cửa (≤ 84% trần) song song → pha 2 mọi lượt đua vào số bộ kế tiếp: lượt "tiếp" (từ dải n+1 ngắn nhất) và lượt "nối" (từ n bộ + 1 bộ) |
+| `nest/solve_sparrow.py` | `solve()` = v8 (mức sàn, chạy song song với pha 1 → pha 1 xếp các cỡ khối ~30 mảnh song song → ghép sát nhau → pha 2 nén đúng các khối cần cho n+1 bộ, lượt ~20 s); `solve_strip()` = v5: mức sàn bằng solver nền → pha 1 dò các số bộ có cửa (≤ 84% trần) song song → pha 2 mọi lượt đua vào số bộ kế tiếp: lượt "tiếp" (từ dải n+1 ngắn nhất) và lượt "nối" (từ n bộ + 1 bộ) |
 | `scripts/tune_sparrow.py` | So sánh cách chia luồng / kiểu khởi đầu bằng độ dài dải cho n+1 bộ |
 | `patches/sparrow-target-width.patch` | Phần sửa trong sparrow: `--target-width` (dừng sớm khi dải vừa tấm vải); `--simpl-tolerance`, `--concavity-cutoff` để đo |
 | `nest/render.py` | Vẽ SVG (trục y hướng lên như đề) |
@@ -193,6 +194,18 @@ các mảnh (lưới 0,5 mm, tìm chỗ bằng tích chập FFT, 72 góc xoay). 
 bộ, toàn mảnh nhỏ. Ở các bộ đề sát ngưỡng, mảnh lớn nhất xoay kiểu gì cũng rộng hơn dải cuối: `set_000700` 190,8 mm so
 với 155 mm còn lại, `set_000000` 177,9 so với 154, còn `set_000600` chỉ dư 1,7 mm. Trượt mối nối theo hình chính xác (thay
 cho dải 0,25 mm) chỉ được thêm ~0,13 mm mỗi mối nối, nên cũng không giữ.
+
+Pha 2 chạy lại từ đầu (seed mới, tới hết giờ) thay vì chạy tiếp từ khối tốt nhất: thử riêng thì nén được nhiều hơn
+(`scripts/tune_phaseb.py`, 6 trường hợp, 55 giây, khởi đầu từ khối trung vị: chạy lại 1,46%, chạy tiếp 1,04%, nửa nọ nửa
+kia 1,19%), nhưng chạy cả 20 bộ chỉ được **392** (`set_000350` +1, `set_000400` và `set_000600` −1). Trong solver thật,
+khối của pha 1 là khối tốt nhất trong 5 cỡ (đã "may"), nên lượt mới khó thắng nó; nên giữ cách chạy tiếp.
+
+Chia 20 luồng CPU cho sparrow (`scripts/tune_sparrow_cfg.py --slots --workers`, 6 trường hợp, 40 giây, độ dư của khối
+tốt nhất so với khối ngắn nhất từng thấy ở mọi cách chia): 5 lượt × 4 luồng **0,75%**, 3 × 7 0,79%, 4 × 5 1,06%, 7 × 3
+1,82%, 2 × 10 1,89%. Giữ 5 × 4.
+
+Giữ lại một thay đổi nhỏ: solver nền (mức sàn, ~6 giây) giờ chạy trên luồng chính trong lúc sparrow xếp các khối, nên
+sparrow có thêm ~6 giây.
 
 Tinh chỉnh khối (`scripts/tune_blocks.py`, 6 bộ, 45 giây, đo "số bộ lẻ" = 6000 mm ÷ mm/bộ tốt nhất):
 
