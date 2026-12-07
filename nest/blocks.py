@@ -2,7 +2,7 @@
 
 All sets are identical, so a block of m sets can be repeated. sparrow converges much faster on a block
 of ~30-120 pieces than on the whole fabric (300+ pieces), and the straight seams between blocks cost
-little. Blocks of different sizes are combined by an unbounded knapsack over the fabric length.
+little. Blocks of different sizes are combined by an exact knapsack over the fabric length.
 """
 import math
 from collections import Counter, defaultdict
@@ -10,9 +10,8 @@ from collections import Counter, defaultdict
 from . import sparrow_bridge as sb
 
 TARGET_BLOCK_PIECES = 30     # phase A block sizes are chosen around this many pieces (tuned: 30 > 60 > 120)
-LARGE_BLOCK_PIECES = 120     # phase B also tries a few large blocks, which win on some instances
 MAX_BLOCK_PIECES = 150
-KNAPSACK_UNIT = 0.1          # mm
+FIT_EPS = 1e-6               # mm: the last block must end this far inside the fabric
 
 
 def pick_block_sizes(inst, k, cap, target=TARGET_BLOCK_PIECES, max_pieces=MAX_BLOCK_PIECES):
@@ -23,31 +22,55 @@ def pick_block_sizes(inst, k, cap, target=TARGET_BLOCK_PIECES, max_pieces=MAX_BL
     return sorted(cands[:k])
 
 
+def phase_a_runs(inst, slots, cap, target=TARGET_BLOCK_PIECES, max_pieces=MAX_BLOCK_PIECES):
+    """One run per block size; when there are fewer sizes than slots (big sets), the sizes closest to
+    `target` pieces get a second seed instead of leaving a slot idle."""
+    sizes = pick_block_sizes(inst, slots, cap, target, max_pieces)
+    ranked = sorted(sizes, key=lambda m: abs(math.log(m * inst.pieces_per_set / target)))
+    return sizes + [ranked[i % len(ranked)] for i in range(slots - len(sizes))]
+
+
+def min_lengths(widths, kmax, gap):
+    """f[k]: shortest line-up of blocks holding exactly k sets, as the sum of (width + gap) over the blocks;
+    pick[k]: the last block size used. Exact (no rounding), O(kmax * number of sizes)."""
+    f = [0.0] + [math.inf] * kmax
+    pick = [0] * (kmax + 1)
+    for k in range(1, kmax + 1):
+        for m, w in widths.items():
+            if m <= k and f[k - m] + w + gap < f[k]:
+                f[k], pick[k] = f[k - m] + w + gap, m
+    return f, pick
+
+
+def _counts(pick, k):
+    counts = Counter()
+    while k > 0:
+        counts[pick[k]] += 1
+        k -= pick[k]
+    return counts
+
+
 def best_combination(widths, L, gap):
-    """Unbounded knapsack: block sizes m with strip widths widths[m]; returns (total sets, Counter m -> count).
+    """Most sets from blocks of sizes m and strip widths widths[m]; returns (total sets, Counter m -> count).
 
     Blocks sit side by side with `gap` between them: sum(width) + (count - 1) * gap <= L.
     """
-    cap = int(math.floor((L + gap) / KNAPSACK_UNIT))
-    cost = {m: int(math.ceil((w + gap) / KNAPSACK_UNIT)) for m, w in widths.items()}
-    dp = [0] * (cap + 1)
-    choice = [0] * (cap + 1)
-    for x in range(1, cap + 1):
-        best, pick = dp[x - 1], 0
-        for m, c in cost.items():
-            if c <= x and dp[x - c] + m > best:
-                best, pick = dp[x - c] + m, m
-        dp[x], choice[x] = best, pick
-    counts = Counter()
-    x = cap
-    while x > 0:
-        m = choice[x]
-        if m == 0:
-            x -= 1
-            continue
-        counts[m] += 1
-        x -= cost[m]
-    return dp[cap], counts
+    if not widths:
+        return 0, Counter()
+    kmax = int((L + gap) / min((w + gap) / m for m, w in widths.items())) + 1
+    f, pick = min_lengths(widths, kmax, gap)
+    n = max(k for k in range(kmax + 1) if f[k] <= L + gap - FIT_EPS)
+    return n, _counts(pick, n)
+
+
+def plan(widths, goal, L, gap):
+    """The shortest line-up of exactly `goal` sets: (mm it overshoots the fabric by, Counter m -> count)."""
+    if not widths:
+        return math.inf, Counter()
+    f, pick = min_lengths(widths, goal, gap)
+    if math.isinf(f[goal]):
+        return math.inf, Counter()
+    return f[goal] - (L + gap), _counts(pick, goal)
 
 
 def _clamp(verts, center, radius, w, H):
@@ -94,3 +117,4 @@ def assemble(inst, blocks, counts, gap):
 def describe(counts, widths):
     parts = [f"{c}×khối {m} bộ ({widths[m]:.0f} mm)" for m, c in sorted(counts.items(), reverse=True)]
     return " + ".join(parts) if parts else "không khối nào"
+

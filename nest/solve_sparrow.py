@@ -1,6 +1,6 @@
 """Solvers that drive sparrow.
 
-solve()        v7, block packing (see nest/blocks.py) plus one whole-fabric "incremental" slot.
+solve()        v8, block packing (see nest/blocks.py) aimed at one more set.
 solve_strip()  v5, whole-fabric racing scheduler with two kinds of warm start:
 
 1. A short greedy pass (blf) sets a floor: the answer is never worse.
@@ -22,6 +22,7 @@ import math
 import os
 import sys
 import time
+from collections import Counter
 
 from . import sparrow_bridge as sb
 from .checker import check
@@ -189,19 +190,21 @@ def solve_strip(inst, time_limit=110, threads=None, margin=0.02, seed=0, log=Non
 
 
 BLOCK_PHASE_SHARE = 0.45   # share of the sparrow time for the first round of blocks
-REFINE_SLOTS = 2           # phase B: warm-started runs on the cheapest block sizes
+PHASE_B_CHUNK = 20         # s per phase-B run; the next run restarts from the best block (tuned: 16-20 >= 50)
 
 
 def solve(inst, time_limit=110, threads=None, margin=0.02, seed=0, log=None,
           baseline_seconds=BASELINE_SECONDS, workers_each=WORKERS_EACH):
-    """v6, block packing. Returns (solution, n). time_limit is the total wall-clock budget in seconds.
+    """v8, block packing aimed at one more set. Returns (solution, n); time_limit is the wall-clock budget.
 
     1. greedy floor (blf);
-    2. phase A: one sparrow run per block size m (m sets in the shortest strip), in parallel;
-       the best mix of blocks along the fabric is an unbounded knapsack;
-    3. phase B: more runs on the block sizes with the fewest mm per set (warm-started, new seeds), and
-       one whole-fabric run that starts from the assembled layout plus one extra set and stops as soon
-       as that fits; the knapsack is solved again with the improved widths.
+    2. phase A: one sparrow run per block size m (m sets in the shortest strip), in parallel; spare slots
+       run a second seed of the most promising sizes. The best mix of blocks along the fabric is a
+       knapsack (blocks.best_combination);
+    3. phase B aims at n + 1 sets: the shortest mix of blocks for n + 1 sets overshoots the fabric by
+       some mm, so every block size in that mix needs the same relative squeeze. All slots run ~20 s
+       sparrow runs on those sizes (most used first), each warm-started from the best block so far with
+       a new seed and that target width; after every run the mix and the targets are recomputed.
     """
     from . import blf
     from . import blocks as bk
@@ -227,86 +230,95 @@ def solve(inst, time_limit=110, threads=None, margin=0.02, seed=0, log=None,
         return best["sol"], best["n"]
 
     block = {}        # m -> (width, sparrow solution) of the shortest strip for m sets
-    running = {}      # SparrowJob -> (kind, m or n)
+    running = {}      # SparrowJob -> m
 
-    def start(kind, count, until, warm=None, target=None):
+    def start(m, until, warm=None, target=None):
         secs = int(until - time.time()) - OVERSHOOT_SECONDS
         if secs < MIN_JOB_SECONDS:
             return False
-        ext = sb.to_ext(inst, count, sep, name=f"{kind}{count}")
-        running[sb.SparrowJob(ext, secs, workers_each, next(seeds), warm, target)] = (kind, count)
+        ext = sb.to_ext(inst, m, sep, name=f"b{m}")
+        running[sb.SparrowJob(ext, secs, workers_each, next(seeds), warm, target)] = m
         return True
 
-    def take(cand, n, src):
-        res = check(inst, cand)
-        if res["valid"] and res["n"] > best["n"]:
-            best["sol"], best["n"], best["src"] = cand, res["n"], src
-        return res
+    def chunk_end():
+        end = time.time() + PHASE_B_CHUNK + OVERSHOOT_SECONDS
+        return deadline if deadline - end < MIN_JOB_SECONDS + OVERSHOOT_SECONDS else end
+
+    def widths():
+        return {m: w for m, (w, _) in block.items()}
 
     def combine(stage):
-        widths = {m: w for m, (w, _) in block.items()}
-        n, counts = bk.best_combination(widths, inst.L, sep)
-        if not counts:
+        ws = widths()
+        n, counts = bk.best_combination(ws, inst.L, sep)
+        if not counts or n <= best["n"]:
             return
         cand = bk.assemble(inst, {m: s for m, (_, s) in block.items()}, counts, sep)
-        res = take(cand, n, "khối")
-        say(f"[{clock():5.1f}s] {stage}: ghép {bk.describe(counts, widths)} = {n} bộ, "
+        res = check(inst, cand)
+        if res["valid"] and res["n"] > best["n"]:
+            best["sol"], best["n"], best["src"] = cand, res["n"], "khối"
+        say(f"[{clock():5.1f}s] {stage}: ghép {bk.describe(counts, ws)} = {n} bộ, "
             f"checker {'hợp lệ' if res['valid'] else 'LỖI'}")
 
     def reap():
+        """Collects finished runs; True if any block got shorter."""
+        better = False
         for job in [j for j in running if j.done()]:
-            kind, count = running.pop(job)
+            m = running.pop(job)
             sol = job.result()
             if sol is None:
                 continue
             w = sol["strip_width"]
-            if kind == "b":
-                if count not in block or w < block[count][0]:
-                    block[count] = (w, sol)
-                say(f"[{clock():5.1f}s]   khối {count} bộ: dài {w:7.1f} mm = {(w + sep) / count:6.1f} mm/bộ")
-            else:
-                out, k = sb.from_ext(inst, sol, count)
-                res = take(out, k, "nối")
-                say(f"[{clock():5.1f}s]   nối {count} bộ cả tấm: dải {w:7.1f} mm, giữ được {k} bộ, "
-                    f"checker {'hợp lệ' if res['valid'] else 'LỖI'}")
-                if best["n"] < cap and best["src"] == "nối" and best["n"] >= count:
-                    start("n", best["n"] + 1, deadline, sb.to_sparrow_solution(inst, best["sol"], 1),
-                          inst.L - TARGET_SLACK)
+            mark = ""
+            if m not in block or w < block[m][0]:
+                block[m] = (w, sol)
+                better, mark = True, " *"
+            say(f"[{clock():5.1f}s]   khối {m} bộ: dài {w:7.1f} mm = {(w + sep) / m:6.1f} mm/bộ{mark}")
+        return better
+
+    def refill():
+        """Phase B: fills free slots with runs aimed at best + 1 sets."""
+        goal = best["n"] + 1
+        if goal > cap or not block:
+            return
+        ws = widths()
+        over, counts = bk.plan(ws, goal, inst.L, sep)
+        if not counts:
+            return
+        share = {m: c * ws[m] for m, c in counts.items()}      # mm of the fabric each size takes
+        squeeze = max(0.0, over) / sum(share.values())
+        busy = Counter(running.values())
+        started = []
+        while len(running) < slots:
+            m = min(share, key=lambda m: (busy[m], -share[m]))
+            target = ws[m] * (1 - squeeze) - TARGET_SLACK
+            if not start(m, chunk_end(), block[m][1], target):
+                break
+            busy[m] += 1
+            started.append(f"{m}→{target:.0f}")
+        if started:
+            say(f"[{clock():5.1f}s] pha 2: {goal} bộ cần {bk.describe(counts, ws)}, dư {over:.1f} mm "
+                f"(nén {squeeze:.2%}); chạy khối {', '.join(started)} mm")
 
     try:
         # phase A: one block size per slot
-        sizes = bk.pick_block_sizes(inst, slots, cap)
+        runs = bk.phase_a_runs(inst, slots, cap)
         phase_a_end = time.time() + BLOCK_PHASE_SHARE * (deadline - time.time())
-        for m in sizes:
-            start("b", m, phase_a_end)
-        say(f"[{clock():5.1f}s] pha 1: xếp khối m = {sizes} bộ song song ({inst.pieces_per_set} mảnh/bộ)")
+        for m in runs:
+            start(m, phase_a_end)
+        say(f"[{clock():5.1f}s] pha 1: xếp khối m = {runs} bộ song song ({inst.pieces_per_set} mảnh/bộ)")
         while running and time.time() < hard_stop:
             time.sleep(POLL)
             reap()
         combine("pha 1")
 
-        # phase B: refine the two cheapest block sizes, try large blocks not seen yet,
-        # plus one whole-fabric incremental run
-        if block and best["n"] < cap:
-            ranked = sorted(block, key=lambda m: (block[m][0] + sep) / m)
-            refine = ranked[:REFINE_SLOTS]
-            fresh = [m for m in bk.pick_block_sizes(inst, 2 * slots, cap, target=bk.LARGE_BLOCK_PIECES,
-                                                    max_pieces=4 * bk.LARGE_BLOCK_PIECES) if m not in block]
-            fresh = fresh[:max(0, slots - 1 - len(refine))]
-            refine += [ranked[i % len(ranked)] for i in range(slots - 1 - len(refine) - len(fresh))]
-            for m in refine:
-                start("b", m, deadline, block[m][1])
-            for m in fresh:
-                start("b", m, deadline)
-            if best["src"] != "solver nền":
-                start("n", best["n"] + 1, deadline, sb.to_sparrow_solution(inst, best["sol"], 1),
-                      inst.L - TARGET_SLACK)
-            say(f"[{clock():5.1f}s] pha 2: nén thêm khối {refine}, thử khối lớn {fresh}, "
-                f"1 lượt nối {best['n'] + 1} bộ cả tấm")
-            while running and time.time() < hard_stop:
-                time.sleep(POLL)
-                reap()
-            combine("pha 2")
+        # phase B: aim at one more set, re-planning after every run
+        refill()
+        while running and time.time() < hard_stop:
+            time.sleep(POLL)
+            if reap():
+                combine("pha 2")
+            if len(running) < slots:
+                refill()
     finally:
         for job in list(running):
             job.kill()
