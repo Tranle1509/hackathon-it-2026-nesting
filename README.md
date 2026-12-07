@@ -207,6 +207,14 @@ tốt nhất so với khối ngắn nhất từng thấy ở mọi cách chia): 
 Giữ lại một thay đổi nhỏ: solver nền (mức sàn, ~6 giây) giờ chạy trên luồng chính trong lúc sparrow xếp các khối, nên
 sparrow có thêm ~6 giây.
 
+Khối tuần hoàn (không giữ). Đo trên khối của sparrow, mép trái và mép phải mỗi khối hở trung bình ~10 mm so với thành
+thẳng; trượt các khối sát nhau chỉ lấy lại 2–4 mm, nên mỗi mối nối còn ~15–26 mm gần như trống (2,6–5% chiều dài khối).
+Đã sửa sparrow để xếp "tuần hoàn": mỗi mảnh phải tránh cả bản sao của mọi mảnh lệch đúng một chu kỳ, nên các khối lặp lại
+khớp vào nhau, không còn mép thẳng. Đáp án hợp lệ (khe ≥ 1,02 mm cả giữa các bản sao), nhưng sparrow tìm kém hơn hẳn:
+sau 38 giây, chu kỳ dài hơn khối thường 0–8% (`set_000000`, `set_000100`, `set_000600`, `set_000850`); cho gấp 3 thời gian
+vẫn dài hơn 0,9–2,5%. Bắt đầu từ khối thường rồi ép tuần hoàn thêm 20 giây: ngắn thêm ~0,2%, so với ~0,1% khi chạy tiếp
+như cũ, vẫn trong mức may rủi. Nên bỏ hướng này; sparrow giữ nguyên bản vá cũ.
+
 Tinh chỉnh khối (`scripts/tune_blocks.py`, 6 bộ, 45 giây, đo "số bộ lẻ" = 6000 mm ÷ mm/bộ tốt nhất):
 
 | Cấu hình | Tổng n (6 bộ) | Số bộ lẻ so với cấu hình tốt nhất từng bộ |
