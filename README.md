@@ -12,6 +12,7 @@ và công cụ chuyển đáp án sang định dạng trang demo của cuộc th
 
 ```
 python -m pip install numpy scipy shapely
+python -m pip install numba xgboost   # chỉ cần cho note/ (3 model theo NOTE của nhóm)
 git clone https://github.com/miqua2308/ITHackathon.git dataset
 ```
 
@@ -57,6 +58,11 @@ python scripts/test_checker.py
 
 # chuyển đáp án sang file nạp được trên trang demo
 python scripts/to_site.py dataset/train/set_000000.json out/sol.json out/sol_site.json
+
+# ablation theo NOTE: Model 1 (Bottom-Left), Model 2 (BLF + Best-Fit + multi-start + SA), Model 3 (Model 2 + XGBoost)
+python scripts/ablation.py --models 1 2 3 --time 110      # 20 bộ đo, ~75 phút; chạy dở thì chạy lại để làm tiếp
+python -m note.ml data --sets 120                         # tạo lại dữ liệu huấn luyện từ bộ train ngoài 20 bộ đo
+python -m note.ml train                                   # huấn luyện lại 2 mô hình XGBoost -> note/models/*.json
 ```
 
 ## Web demo của đội
@@ -115,6 +121,10 @@ trùng khớp tuyệt đối với `nest/checker.py`.
 | `scripts/bench.py`, `scripts/bench_sparrow.py` | Đo n, tỉ lệ dùng vải, thời gian trên nhiều bộ train |
 | `nest/site_format.py`, `scripts/to_site.py` | Chuyển đáp án sang file nạp được trên trang demo |
 | `web/server.py`, `web/static/` | Web demo: chọn bộ rập, xếp, xem sơ đồ, so sánh, chấm và tải đáp án |
+| `note/engine.py` | Máy xếp theo NOTE (numba): dải 1 mm, Bottom-Left / Bottom-Left-Fill, vị trí ứng viên theo lưới Y 2 mm, chấm điểm Bottom-Left, Best-Fit, mép phải hoặc bằng cây XGBoost |
+| `note/solver.py` | Model 1 (Bottom-Left), Model 2 (multi-start 10 chiến lược + SA/local search trên thứ tự và góc xoay), Model 3 (Model 2 + ML) |
+| `note/ml.py`, `note/models/*.json` | Giai đoạn 3: tạo dữ liệu, huấn luyện XGBoost chấm vị trí ứng viên và chọn chiến lược theo đặc trưng bộ đề |
+| `scripts/ablation.py` | Chạy 3 model trên 20 bộ đo, kiểm tra bằng checker, in tổng n, vải thừa, % dùng vải, thời gian, số đáp án hợp lệ |
 
 ## Kết quả
 
@@ -237,6 +247,33 @@ Các hướng trong tab NOTE của nhóm:
   
   Nhiễu seed của một lượt là ~0,38%; muốn thêm 1 bộ ở các bộ đề sát ngưỡng cần ngắn hơn ~0,5–1%. Nên giữ cách
   hiện tại: một lượt cho mỗi cỡ khối.
+
+**Ablation study theo NOTE** (`note/`, `scripts/ablation.py`). Làm đủ 3 giai đoạn của NOTE trên một máy xếp mới (numba,
+không dùng sparrow), rồi so 3 model trên 20 bộ đo, cùng 110 giây/bộ; mọi đáp án đều qua checker.
+
+- **Model 1** (giai đoạn 1): Bottom-Left, mảnh xếp theo diện tích giảm dần, 4 góc xoay, không lấp lỗ.
+- **Model 2** (giai đoạn 2): Bottom-Left-Fill (lấp cả lỗ giữa các mảnh) với điểm Best-Fit = X + bề rộng mảnh +
+  β·khe hở trung bình bên trái. Multi-start 10 chiến lược (thứ tự mảnh × cách chấm) song song, rồi Simulated Annealing
+  trên thứ tự mảnh + góc xoay từng mảnh để xếp n+1 bộ; 25% thời gian cuối là local search (không nhận bước tệ hơn).
+- **Model 3** (giai đoạn 3): Model 2 + 2 mô hình XGBoost học trên 120 bộ train khác (không trùng 20 bộ đo):
+  - chấm vị trí ứng viên (25 470 mẫu; nhãn = độ dài dải khi đặt mảnh ở đó rồi xếp nốt bằng Best-Fit). Dùng riêng thì
+    xếp kém Best-Fit 3,1%, cộng thêm vào điểm Best-Fit thì tốt hơn 0,9% (20 bộ train chưa thấy), nên Model 3 dùng cách cộng;
+  - chọn chiến lược theo đặc trưng bộ đề (1 200 mẫu): chỉ thử 6 chiến lược được xếp hạng cao nhất.
+
+| Model | Tổng n | Vải thừa (m²) | % dùng vải TB | Thời gian/bộ | Hợp lệ |
+|---|---|---|---|---|---|
+| Model 1: Bottom-Left | 316 | 61,29 | 66,0% | 0,8 s | 20/20 |
+| Model 2: BLF + Best-Fit + multi-start + SA | 381 | 37,87 | 79,0% | 108 s | 20/20 |
+| Model 3: Model 2 + XGBoost | 382 | 37,63 | 79,1% | 109 s | 20/20 |
+| v8 (sparrow + khối) | **393** | **32,62** | **81,9%** | 105 s | 20/20 |
+
+- Giai đoạn 2 mang lại gần hết: +65 bộ so với Model 1, hơn ở cả 20 bộ đề. Chủ yếu nhờ lấp lỗ và Best-Fit; SA chỉ thêm được
+  bộ ở 6/20 bộ đề.
+- ML: Model 3 hơn Model 2 đúng **1 bộ** (`set_000600` 30 → 31), bằng ở 19 bộ còn lại. Chiến lược có ML cho đáp án tốt nhất ở
+  9/20 bộ đề, nhưng chỉ ở 1 bộ đề nó thêm được trọn 1 bộ. 1 bộ vẫn nằm trong mức may rủi của SA, nên đây là bằng chứng yếu; bằng chứng
+  rõ hơn là phép đo trên bộ train chưa thấy ở trên (+0,9% độ dài dải).
+- Model 3 vẫn kém v8 11 bộ: xếp tham lam theo luật, dù có học, không nén chặt bằng sparrow (tối ưu liên tục,
+  xoay tự do). Solver chính vẫn là v8.
 
 Tinh chỉnh khối (`scripts/tune_blocks.py`, 6 bộ, 45 giây, đo "số bộ lẻ" = 6000 mm ÷ mm/bộ tốt nhất):
 
