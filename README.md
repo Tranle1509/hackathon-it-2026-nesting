@@ -188,6 +188,12 @@ Chia thời gian khám phá/nén không đổi gì rõ (±0,1%, đổi chiều g
 tích) nên giữ: tắt nó thì sparrow chậm hẳn (36–51 đỉnh/mảnh) và khối dài hơn ~0,5%. Đo trên đáp án v8, khoảng cách tới mảnh
 gần nhất có trung vị 1,07–1,18 mm (luật: ≥ 1 mm), nên phần vải mất vì mảnh phình chỉ cỡ 0,2%.
 
+Lấp lỗ: xếp xong vẫn còn ~15% vải trống, nên đã thử đặt thêm một bộ, mảnh lớn vào dải cuối tấm, mảnh nhỏ vào lỗ giữa
+các mảnh (lưới 0,5 mm, tìm chỗ bằng tích chập FFT, 72 góc xoay). Không thêm được bộ nào. Các lỗ chỉ chứa ~3% diện tích một
+bộ, toàn mảnh nhỏ. Ở các bộ đề sát ngưỡng, mảnh lớn nhất xoay kiểu gì cũng rộng hơn dải cuối: `set_000700` 190,8 mm so
+với 155 mm còn lại, `set_000000` 177,9 so với 154, còn `set_000600` chỉ dư 1,7 mm. Trượt mối nối theo hình chính xác (thay
+cho dải 0,25 mm) chỉ được thêm ~0,13 mm mỗi mối nối, nên cũng không giữ.
+
 Tinh chỉnh khối (`scripts/tune_blocks.py`, 6 bộ, 45 giây, đo "số bộ lẻ" = 6000 mm ÷ mm/bộ tốt nhất):
 
 | Cấu hình | Tổng n (6 bộ) | Số bộ lẻ so với cấu hình tốt nhất từng bộ |
