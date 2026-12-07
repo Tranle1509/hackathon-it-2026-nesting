@@ -337,7 +337,8 @@ def solve(inst, time_limit=110, threads=None, margin=0.02, seed=0, log=None,
     finally:
         for job in list(running):
             job.kill()
-    say(f"[{clock():5.1f}s] kết quả: {best['n']} bộ (từ {best['src']})")
+    frac = lineups().fractional() if shapes else 0.0
+    say(f"[{clock():5.1f}s] kết quả: {best['n']} bộ (từ {best['src']}); số bộ lẻ của các khối: {frac:.3f}")
     return best["sol"], best["n"]
 
 

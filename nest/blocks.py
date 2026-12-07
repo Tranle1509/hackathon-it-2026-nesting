@@ -261,6 +261,21 @@ class Lineups:
             return math.inf, []
         return f[goal][t] - self.L, _sequence(back, goal, t)
 
+    def fractional(self):
+        """n plus the share of the (n+1)-th set that the leftover fabric already holds: a smooth score
+        for comparing settings (n alone jumps by whole sets and hides most progress)."""
+        n, _ = self.best()
+        if not n:
+            return 0.0
+        top = n + max(st.m for st in self.states)
+        f, _ = self._solve(top)
+        fn = min(f[n])
+        for k in range(n + 1, top + 1):              # the next set count a line-up can hold
+            fk = min(f[k])
+            if fk < math.inf and fk > fn:
+                return n + max(0.0, min(0.999, (k - n) * (self.L - fn) / (fk - fn)))
+        return float(n)
+
     def counts(self, seq):
         return Counter(self.states[t].m for t in seq)
 
