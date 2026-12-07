@@ -36,7 +36,7 @@ cargo build --release --features only_final_svg
 ## Chạy
 
 ```
-# solver mạnh (v7, xếp theo khối): solver nền làm mức sàn, sparrow xếp các khối vài bộ rồi ghép dọc tấm vải; tổng 110 giây
+# solver mạnh (v8, xếp theo khối): solver nền làm mức sàn, sparrow xếp các khối vài bộ rồi ghép sát nhau dọc tấm vải; tổng 110 giây
 python -m nest.solve_sparrow dataset/train/set_000000.json -o out/sol.json --svg out/sol.svg --time 110
 
 # solver nền (chỉ cần Python)
@@ -47,7 +47,7 @@ python -m nest.checker dataset/train/set_000000.json out/sol.json
 
 # đo trên 20 bộ train
 python scripts/bench.py --count 20 --time 30 --angles 4 --jobs 10 --tag baseline_a4
-python scripts/bench_sparrow.py --count 20 --time 110 --parallel-sets 1 --tag sparrow_v7
+python scripts/bench_sparrow.py --count 20 --time 110 --parallel-sets 1 --tag sparrow_v8   # thêm --only set_000400 ... để chạy vài bộ
 python scripts/tune_sparrow.py --sets set_000000 set_000400 --time 50 --configs cold_5x4 inc_2x10
 
 # test checker với ví dụ trong đề
@@ -101,9 +101,10 @@ trùng khớp tuyệt đối với `nest/checker.py`.
 | `nest/blf.py` | Solver nền: nở mảnh 0,5 mm, chia dải 1 mm, xếp tham lam theo "biên phải" (frontier) |
 | `nest/solve.py` | Lệnh giải 1 bộ bằng solver nền; luôn tự kiểm tra lại và bỏ bộ lỗi trước khi xuất |
 | `nest/sparrow_bridge.py` | Chuyển đề sang định dạng sparrow (khe 1,02 mm, xoay tự do), chạy/dừng tiến trình sparrow, đọc kết quả về float64; trượt "cửa sổ" 6000 mm dọc dải để giữ nhiều bộ đủ nhất |
-| `nest/blocks.py` | Xếp theo khối: chọn cỡ khối, ghép khối bằng knapsack, lắp khối thành đáp án |
+| `nest/blocks.py` | Xếp theo khối: chọn cỡ khối, ghép khối bằng knapsack, trượt khối sát nhau / xoay 180° (`Lineups`), lắp khối thành đáp án |
 | `scripts/tune_blocks.py` | So sánh cỡ khối / cách chia luồng bằng "số bộ lẻ" |
-| `nest/solve_sparrow.py` | `solve()` = v7 (mức sàn → pha 1 xếp các cỡ khối ~30 mảnh song song → ghép → pha 2 nén thêm 2 khối rẻ nhất, thử 2 khối lớn + 1 lượt nối cả tấm); `solve_strip()` = v5: mức sàn bằng solver nền → pha 1 dò các số bộ có cửa (≤ 84% trần) song song → pha 2 mọi lượt đua vào số bộ kế tiếp: lượt "tiếp" (từ dải n+1 ngắn nhất) và lượt "nối" (từ n bộ + 1 bộ) |
+| `scripts/tune_phaseb.py` | So sánh lịch pha 2: 1 lượt dài hay nhiều lượt ngắn nối tiếp |
+| `nest/solve_sparrow.py` | `solve()` = v8 (mức sàn → pha 1 xếp các cỡ khối ~30 mảnh song song → ghép sát nhau → pha 2 nén đúng các khối cần cho n+1 bộ, lượt ~20 s); `solve_strip()` = v5: mức sàn bằng solver nền → pha 1 dò các số bộ có cửa (≤ 84% trần) song song → pha 2 mọi lượt đua vào số bộ kế tiếp: lượt "tiếp" (từ dải n+1 ngắn nhất) và lượt "nối" (từ n bộ + 1 bộ) |
 | `scripts/tune_sparrow.py` | So sánh cách chia luồng / kiểu khởi đầu bằng độ dài dải cho n+1 bộ |
 | `patches/sparrow-target-width.patch` | Phần sửa trong sparrow: `--target-width` (dừng sớm khi dải vừa tấm vải) |
 | `nest/render.py` | Vẽ SVG (trục y hướng lên như đề) |
@@ -129,12 +130,28 @@ Solver mạnh (20 bộ train như trên, máy 16 nhân / 22 luồng):
 | sparrow v1: thử 4 số bộ song song, 2 bộ đề chạy cùng lúc | 90 s | 75,8% | 363 | 20/20 |
 | sparrow v4: mức sàn + "đua" + dừng sớm khi vừa vải | ≤ 108 s | 76,8% | 369 | 20/20 |
 | sparrow v5: v4 + lượt "nối" + bỏ số bộ vô vọng | ≤ 108 s | 77,3% | 370 | 20/20 |
-| **sparrow v6: xếp theo khối + ghép bằng knapsack** | ≤ 108 s | **81,4%** | **390** | 20/20 |
+| sparrow v6: xếp theo khối + ghép bằng knapsack | ≤ 108 s | 81,4% | 390 | 20/20 |
 | sparrow v7: v6 với khối ~30 mảnh, pha 2 thử thêm khối lớn | ≤ 108 s | 81,4% | 390 | 20/20 |
+| **sparrow v8: pha 2 nhắm thẳng n+1 bộ + trượt các khối sát vào nhau** | ≤ 108 s | **81,9%** | **393** | 20/20 |
 
 v6 không kém v5 ở bộ nào, hơn ở 17/20 bộ (`set_000250` +3, `set_000600` +2). So với solver nền: +48 bộ trên 20 bộ đề.
 
 v7 cho kết quả trùng v6 ở cả 20 bộ (lợi ~1% về mm/bộ khi tinh chỉnh chưa đủ để thêm trọn 1 bộ); giữ v7 vì đa dạng hơn.
+
+v8 hơn v7 ở 3 bộ (`set_000400` 31 → 32, `set_000600` 31 → 32, `set_000950` 23 → 24), không kém ở bộ nào. Hai thay đổi:
+
+- **Trượt khối sát nhau.** Trước đây các khối đứng cạnh nhau như hộp chữ nhật, cách nhau 1,02 mm từ "tường" tới "tường".
+  Nhưng mép các mảnh không phẳng, nên khối sau còn trượt sang trái được vài mm cho tới khi các *mảnh* (không phải
+  tường) cách nhau 1,02 mm; một khối cũng có thể xoay 180° nếu mép khớp hơn. Mỗi đường nối lấy lại ~2–5 mm, cả tấm
+  10–58 mm (`blocks.Lineups`: so mép hai khối theo từng dải ngang 0,25 mm, rồi quy hoạch động chọn dãy khối + hướng).
+- **Pha 2 nhắm thẳng n+1 bộ.** Sau pha 1, tính dãy khối ngắn nhất chứa n+1 bộ và nó dư bao nhiêu mm so với tấm vải;
+  mọi luồng nén đúng các cỡ khối trong dãy đó, mỗi lượt ~20 giây (khởi đầu từ khối tốt nhất, seed mới, có đích độ
+  dài). Hết mỗi lượt thì tính lại dãy và đích. v8 cũng bỏ lượt "nối" cả tấm (bỏ đi không làm giảm bộ nào) và không để trống
+  luồng ở pha 1 khi bộ có ít cỡ khối.
+
+Lịch pha 2 (`scripts/tune_phaseb.py`, 3 bộ, 50 giây, 5 luồng, khởi đầu từ cùng một khối): 1 lượt 50 s nén được 1,80%,
+3 lượt 16 s 1,88%, 5 lượt 10 s 1,37%. Cùng một cỡ khối, chỉ đổi seed mà độ dài đã chênh ~3%, nên v8 chia lượt ~20 s để
+mỗi lượt sau bắt đầu từ khối tốt nhất.
 
 Tinh chỉnh khối (`scripts/tune_blocks.py`, 6 bộ, 45 giây, đo "số bộ lẻ" = 6000 mm ÷ mm/bộ tốt nhất):
 
@@ -149,30 +166,30 @@ Tinh chỉnh khối (`scripts/tune_blocks.py`, 6 bộ, 45 giây, đo "số bộ 
 **Vì sao xếp theo khối tốt hơn:** mọi bộ giống hệt nhau, nên thay vì bắt sparrow xếp một lúc 300–400 mảnh, ta xếp
 khối m bộ (~60 mảnh) thật chặt rồi lặp lại dọc tấm vải. Với cùng thời gian, sparrow hội tụ tốt hơn hẳn trên bài nhỏ
 (vd. `set_000000`: khối 3 bộ đạt mật độ 85,7% sau 40 giây, cả tấm chỉ ~81% sau 100 giây); đường ranh thẳng giữa các
-khối gần như không tốn gì. Các khối cỡ khác nhau được ghép bằng bài toán cái túi không giới hạn (độ phân giải 0,1 mm).
+khối gần như không tốn gì. Các khối cỡ khác nhau được ghép bằng bài toán cái túi không giới hạn (quy hoạch động theo số bộ, tính đúng tới mm lẻ).
 
-| Bộ đề | Trần diện tích | Solver nền | v1 | v5 | v6 | % dùng vải (v6) |
-|---|---|---|---|---|---|---|
-| `set_000000` | 35,9 | 27 | 29 | 29 | **30** | 83,6% |
-| `set_000050` | 23,6 | 17 | 18 | 18 | **19** | 80,7% |
-| `set_000100` | 21,0 | 15 | 16 | 16 | **17** | 80,8% |
-| `set_000150` | 10,8 | 7 | 8 | 8 | **9** | 83,3% |
-| `set_000200` | 25,0 | 17 | 17 | 19 | **20** | 80,0% |
-| `set_000250` | 42,0 | 30 | 33 | 33 | **36** | 85,7% |
-| `set_000300` | 21,9 | 16 | 17 | 17 | **18** | 82,2% |
-| `set_000350` | 12,1 | 9 | 9 | 9 | **9** | 74,6% |
-| `set_000400` | 36,9 | 28 | 29 | 30 | **31** | 84,0% |
-| `set_000450` | 36,4 | 26 | 25 | 28 | **29** | 79,8% |
-| `set_000500` | 12,9 | 9 | 10 | 10 | **10** | 77,8% |
-| `set_000550` | 12,5 | 9 | 9 | 9 | **10** | 80,1% |
-| `set_000600` | 37,1 | 25 | 29 | 29 | **31** | 83,6% |
-| `set_000650` | 18,9 | 13 | 15 | 15 | **16** | 84,8% |
-| `set_000700` | 35,0 | 26 | 27 | 27 | **28** | 80,0% |
-| `set_000750` | 11,0 | 8 | 8 | 9 | **9** | 81,7% |
-| `set_000800` | 17,6 | 12 | 13 | 13 | **14** | 79,6% |
-| `set_000850` | 16,8 | 12 | 13 | 13 | **14** | 83,3% |
-| `set_000900` | 20,5 | 15 | 16 | 16 | **17** | 83,0% |
-| `set_000950` | 28,8 | 21 | 22 | 22 | **23** | 80,0% |
+| Bộ đề | Trần diện tích | Solver nền | v1 | v5 | v6 | v8 | % dùng vải (v8) |
+|---|---|---|---|---|---|---|---|
+| `set_000000` | 35,9 | 27 | 29 | 29 | **30** | **30** | 83,6% |
+| `set_000050` | 23,6 | 17 | 18 | 18 | **19** | **19** | 80,7% |
+| `set_000100` | 21,0 | 15 | 16 | 16 | **17** | **17** | 80,8% |
+| `set_000150` | 10,8 | 7 | 8 | 8 | **9** | **9** | 83,3% |
+| `set_000200` | 25,0 | 17 | 17 | 19 | **20** | **20** | 80,0% |
+| `set_000250` | 42,0 | 30 | 33 | 33 | **36** | **36** | 85,7% |
+| `set_000300` | 21,9 | 16 | 17 | 17 | **18** | **18** | 82,2% |
+| `set_000350` | 12,1 | 9 | 9 | 9 | **9** | **9** | 74,6% |
+| `set_000400` | 36,9 | 28 | 29 | 30 | 31 | **32** | 86,7% |
+| `set_000450` | 36,4 | 26 | 25 | 28 | **29** | **29** | 79,8% |
+| `set_000500` | 12,9 | 9 | 10 | 10 | **10** | **10** | 77,8% |
+| `set_000550` | 12,5 | 9 | 9 | 9 | **10** | **10** | 80,1% |
+| `set_000600` | 37,1 | 25 | 29 | 29 | 31 | **32** | 86,2% |
+| `set_000650` | 18,9 | 13 | 15 | 15 | **16** | **16** | 84,8% |
+| `set_000700` | 35,0 | 26 | 27 | 27 | **28** | **28** | 80,0% |
+| `set_000750` | 11,0 | 8 | 8 | 9 | **9** | **9** | 81,7% |
+| `set_000800` | 17,6 | 12 | 13 | 13 | **14** | **14** | 79,6% |
+| `set_000850` | 16,8 | 12 | 13 | 13 | **14** | **14** | 83,3% |
+| `set_000900` | 20,5 | 15 | 16 | 16 | **17** | **17** | 83,0% |
+| `set_000950` | 28,8 | 21 | 22 | 22 | 23 | **24** | 83,5% |
 
 Thử nghiệm tinh chỉnh (`scripts/tune_sparrow.py`, 6 bộ, 50 giây cho n+1 bộ, đo độ dài dải so với tấm vải):
 
