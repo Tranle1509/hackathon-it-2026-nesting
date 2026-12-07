@@ -28,7 +28,26 @@ def _shape(pt):
     return [list(v) for v in pt.vertices]
 
 
+def aligned_angles(pt, edges=2):
+    """Rotations (degrees) that lay one of the piece's `edges` longest edges along the fabric (x axis),
+    in all four quarter turns, plus the quarter turns of the piece as given."""
+    v = pt.vertices
+    lens = sorted(((math.dist(v[i], v[(i + 1) % len(v)]), i) for i in range(len(v))), reverse=True)
+    base = [0.0]
+    for _, i in lens[:edges]:
+        (x0, y0), (x1, y1) = v[i], v[(i + 1) % len(v)]
+        base.append(-math.degrees(math.atan2(y1 - y0, x1 - x0)))
+    out = []
+    for b in base:
+        for q in range(4):
+            a = (b + 90 * q) % 360
+            if all(min(abs(a - o), 360 - abs(a - o)) > 0.5 for o in out):
+                out.append(round(a, 4))
+    return sorted(out)
+
+
 def to_ext(inst, n, separation, name="inst", rotation="continuous"):
+    """rotation: "continuous", a list of angles (degrees) for every piece, or a function piece -> angles."""
     items = []
     for ti, pt in enumerate(inst.pieces):
         if rotation == "continuous" and not pt.is_circle:
@@ -36,7 +55,7 @@ def to_ext(inst, n, separation, name="inst", rotation="continuous"):
         elif pt.is_circle:
             rot = {"mode": "discrete", "angles": [0.0]}
         else:
-            rot = {"mode": "discrete", "angles": rotation}
+            rot = {"mode": "discrete", "angles": rotation(pt) if callable(rotation) else rotation}
         items.append({"id": ti, "demand": pt.quantity * n, "orientation": {"rotation": rot},
                       "shape": {"type": "simple_polygon", "data": _shape(pt)}})
     return {"name": name, "min_item_separation": separation, "strip_height": inst.W, "items": items}

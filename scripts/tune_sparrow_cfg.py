@@ -5,7 +5,8 @@ Every config packs the same block sizes cold for the same time on `slots` parall
 slot); reports the best and the median block width as excess over the best width seen per case.
 
 Configs: base (80% exploration), e40 / e60 / e90 (exploration share), nosimpl (--simpl-tolerance 0), noconc
-(--concavity-cutoff 0), raw (both off).
+(--concavity-cutoff 0), raw (both off); rotations instead of free rotation: d4 (quarter turns), d8 (every 45
+degrees), aligned / aligned1 (the 2 / 1 longest edges laid along the fabric, in quarter turns).
 Usage: python scripts/tune_sparrow_cfg.py --cases set_000000:3 set_000450:4 --time 40
 """
 import argparse
@@ -20,6 +21,12 @@ from nest import sparrow_bridge as sb    # noqa: E402
 from nest.geometry import load_instance  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
+ROTATIONS = {
+    "d4": [0.0, 90.0, 180.0, 270.0],
+    "d8": [45.0 * k for k in range(8)],
+    "aligned": sb.aligned_angles,
+    "aligned1": lambda pt: sb.aligned_angles(pt, 1),
+}
 CONFIGS = {
     "base": (None, ()),
     "e40": (0.4, ()),
@@ -32,8 +39,8 @@ CONFIGS = {
 
 
 def widths(inst, m, cfg, seconds, slots, workers, seed):
-    explore, extra = CONFIGS[cfg]
-    ext = sb.to_ext(inst, m, sb.separation(), name=f"b{m}")
+    explore, extra = CONFIGS.get(cfg, (None, ()))
+    ext = sb.to_ext(inst, m, sb.separation(), name=f"b{m}", rotation=ROTATIONS.get(cfg, "continuous"))
     jobs = [sb.SparrowJob(ext, seconds, workers, seed + i, explore=explore, extra=extra) for i in range(slots)]
     while not all(j.done() for j in jobs):
         time.sleep(0.2)
@@ -43,7 +50,7 @@ def widths(inst, m, cfg, seconds, slots, workers, seed):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cases", nargs="+", required=True, help="set:m pairs")
-    ap.add_argument("--configs", nargs="+", default=list(CONFIGS))
+    ap.add_argument("--configs", nargs="+", default=list(CONFIGS), help=f"any of {list(CONFIGS) + list(ROTATIONS)}")
     ap.add_argument("--time", type=int, default=40)
     ap.add_argument("--trials", type=int, default=2)
     ap.add_argument("--slots", type=int, default=5)
