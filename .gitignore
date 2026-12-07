@@ -11,6 +11,9 @@ engines/
 # Generated answers, SVGs and benchmark results
 out/
 
+# Training data of the NOTE models (python -m note.ml data); the trained models (*.json) are kept
+note/models/*.npz
+
 # Local Claude settings (keep only the dev-server launch config)
 .claude/*
 !.claude/launch.json
