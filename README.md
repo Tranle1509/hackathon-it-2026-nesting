@@ -220,6 +220,24 @@ Giới hạn góc xoay (`scripts/tune_sparrow_cfg.py --configs base d4 d8 aligne
 nhất × 4 góc vuông) 1,32% / 2,61%, 8 góc 2,75% / 4,11%, 4 góc 2,99% / 4,06%. Giữ xoay tự do: sparrow cần các góc lệch
 nhỏ (các mảnh trong đề vốn lệch 0–2° so với trục) để mảnh khớp chặt.
 
+Các hướng trong tab NOTE của nhóm:
+
+- **Giai đoạn 1** (Bottom-Left, kiểm tra va chạm, kiểm tra hợp lệ) đã có trong `nest/blf.py` (solver nền) và
+  `nest/checker.py`.
+- **BLF và multi-start** đã có: solver nền thử lại với thứ tự xáo trộn, pha 1 chạy 5 lượt sparrow song song. Local
+  search chính là sparrow (guided local search có trọng số).
+- **Simulated Annealing trên thứ tự mảnh** (`scripts/try_sa_order.py`, 60 giây, giải mã bằng Bottom-Left): mục tiêu là
+  xếp hơn solver nền một bộ. SA làm dải ngắn đi 1,8–2,9% nhưng vẫn dài hơn tấm vải 2,5–13%:
+  `set_000450` 6889 → 6767 mm, `set_000000` 6338 → 6152, `set_000700` 6466 → 6286, `set_000250` 6308 → 6191.
+  Mỗi lần xếp thử bằng Python mất ~1 giây, nên SA chỉ thử được 41–84 cách xếp, không thêm được bộ nào.
+- **Chọn chiến lược thích nghi** (giai đoạn 3, ML), tức chọn cỡ khối cho từng bộ đề (`scripts/block_choice.py`,
+  509 lượt pha 1 trong log cũ của 20 bộ đề). Kết quả là khối tốt nhất ngắn đi bao nhiêu so với hiện tại:
+  - biết trước cỡ tốt nhất và dồn cả 5 luồng vào đó: chỉ ngắn hơn 0,18%;
+  - mô hình học (đoán từng bộ đề từ 19 bộ còn lại): −0,03% và −0,06%, một cách còn dài hơn 0,23%.
+  
+  Nhiễu seed của một lượt là ~0,38%; muốn thêm 1 bộ ở các bộ đề sát ngưỡng cần ngắn hơn ~0,5–1%. Nên giữ cách
+  hiện tại: một lượt cho mỗi cỡ khối.
+
 Tinh chỉnh khối (`scripts/tune_blocks.py`, 6 bộ, 45 giây, đo "số bộ lẻ" = 6000 mm ÷ mm/bộ tốt nhất):
 
 | Cấu hình | Tổng n (6 bộ) | Số bộ lẻ so với cấu hình tốt nhất từng bộ |
