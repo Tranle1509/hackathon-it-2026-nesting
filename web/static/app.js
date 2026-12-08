@@ -6,7 +6,11 @@ const PALETTE = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17
 const OTHER = "#c9c1b2";
 const ENGINE_LABEL = { fast: "Nhanh (solver nền)", strong: "Mạnh (sparrow)", upload: "Tệp tải lên" };
 const ENGINE_SHORT = { fast: "Nhanh", strong: "Mạnh", upload: "Tệp tải lên" };
+<<<<<<< HEAD
 const MODE_RUNTIME = { fast: 30, strong: 120 };
+=======
+const DEFAULT_TIME = { fast: 20, strong: 110 };
+>>>>>>> origin/main
 const PAD = { left: 290, right: 140, top: 50, bottom: 170 };   // mm around the sheet, for axis labels
 
 const state = {
@@ -41,7 +45,10 @@ function showInputError(msg) {
 
 async function setInput(input, name) {
   showInputError("");
+<<<<<<< HEAD
   if (live.active) { stopLive(); $("progress").hidden = true; $("solveBtn").disabled = false; }
+=======
+>>>>>>> origin/main
   let summary;
   try {
     summary = (await api("/api/inspect", { input })).summary;
@@ -120,8 +127,12 @@ function renderLegend() {
 
 function fitView() {
   const s = state.summary || { L: 6000, W: 1500 };
+<<<<<<< HEAD
   const right = (live.active && live.stagingMaxX > s.L) ? (live.stagingMaxX - s.L + 110) : PAD.right;
   return { x: -PAD.left, y: -(s.W + PAD.top), w: s.L + PAD.left + right, h: s.W + PAD.top + PAD.bottom };
+=======
+  return { x: -PAD.left, y: -(s.W + PAD.top), w: s.L + PAD.left + PAD.right, h: s.W + PAD.top + PAD.bottom };
+>>>>>>> origin/main
 }
 
 function applyView() {
@@ -138,6 +149,7 @@ function niceStep(len) {
   return len > 3000 ? 500 : len > 1200 ? 250 : 100;
 }
 
+<<<<<<< HEAD
 function buildStaging(L, W, types) {
   const sorted = [...types].sort((a, b) => b.area - a.area);
   const trayX = L + 90;
@@ -198,6 +210,14 @@ function drawFabric(run) {
   if (!state.view || state.view.__forInput !== state.inputName || live.resetView) {
     state.view = { ...state.fit, __forInput: state.inputName };
     live.resetView = false;
+=======
+function drawFabric(run) {
+  const s = state.summary || { L: 6000, W: 1500 };
+  const L = s.L, W = s.W;
+  state.fit = fitView();
+  if (!state.view || state.view.__forInput !== state.inputName) {
+    state.view = { ...state.fit, __forInput: state.inputName };
+>>>>>>> origin/main
   }
   const step = niceStep(L);
   let grid = "";
@@ -207,7 +227,10 @@ function drawFabric(run) {
   for (let x = 0; x <= L; x += step) labels += `<text class="axis-label" x="${x}" y="${55}" text-anchor="middle">${fmtInt(x)}</text>`;
   for (let y = 0; y <= W; y += step) labels += `<text class="axis-label" x="${-18}" y="${-y + 14}" text-anchor="end">${fmtInt(y)}</text>`;
   labels += `<text class="axis-label" x="${L}" y="${125}" text-anchor="end">mm</text>`;
+<<<<<<< HEAD
   if (staging) labels += staging.labelSvg;
+=======
+>>>>>>> origin/main
 
   let pieces = "";
   if (run) {
@@ -227,7 +250,10 @@ function drawFabric(run) {
     <g transform="scale(1,-1)">
       <rect class="fabric-sheet" x="0" y="0" width="${L}" height="${W}" stroke-width="1.2" vector-effect="non-scaling-stroke"/>
       ${grid}
+<<<<<<< HEAD
       ${staging ? staging.traySvg : ""}
+=======
+>>>>>>> origin/main
       <g id="pieces">${pieces}</g>
     </g>
     <g>${labels}</g>`;
@@ -246,6 +272,7 @@ function applySelection() {
   if (!g) return;
   g.classList.toggle("dim", state.selectedSet !== null);
   g.querySelectorAll(".piece").forEach((el) => el.classList.toggle("sel", Number(el.dataset.s) === state.selectedSet));
+<<<<<<< HEAD
   if (live.active) {
     if (state.selectedSet !== null) {
       const k = g.querySelectorAll(`.piece[data-s="${state.selectedSet}"]`).length;
@@ -255,6 +282,8 @@ function applySelection() {
     }
     return;
   }
+=======
+>>>>>>> origin/main
   const run = state.runs[state.current];
   if (run && state.selectedSet !== null) {
     const k = run.solution.placements.filter((p) => p.set_id === state.selectedSet).length;
@@ -297,7 +326,11 @@ function setupViewer() {
 
   let drag = null;
   viewer.addEventListener("pointerdown", (e) => {
+<<<<<<< HEAD
     if (e.button !== 0) return;
+=======
+    if (e.button !== 0 || !$("progress").hidden) return;
+>>>>>>> origin/main
     drag = { x: e.clientX, y: e.clientY, v: { ...state.view }, moved: false, target: e.target };
     viewer.setPointerCapture(e.pointerId);
   });
@@ -346,8 +379,13 @@ function rotationDeg(p) {
 
 function showTooltip(el, e) {
   const run = state.runs[state.current];
+<<<<<<< HEAD
   const p = live.active ? live.byEl.get(el) : (run ? run.solution.placements[Number(el.dataset.i)] : null);
   if (!p) return;
+=======
+  if (!run) return;
+  const p = run.solution.placements[Number(el.dataset.i)];
+>>>>>>> origin/main
   const t = state.summary.types.find((x) => x.id === p.piece_id);
   const rot = rotationDeg(p);
   const tip = $("tooltip");
@@ -417,7 +455,10 @@ function renderRuns() {
 }
 
 function showRun(i) {
+<<<<<<< HEAD
   if (live.active) { stopLive(); $("progress").hidden = true; $("solveBtn").disabled = false; }
+=======
+>>>>>>> origin/main
   const run = state.runs[i];
   state.current = i;
   state.selectedSet = null;
@@ -437,6 +478,7 @@ function addRun(engine, solution, stats) {
   showRun(state.runs.length - 1);
 }
 
+<<<<<<< HEAD
 /* ------------------------------------------------------------------ solving (real-time SSE) */
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -850,13 +892,20 @@ function waitLiveSettled(maxWaitMs = 4500) {
     check();
   });
 }
+=======
+/* ------------------------------------------------------------------ solving */
+>>>>>>> origin/main
 
 function selectedEngine() { return document.querySelector("input[name=engine]:checked").value; }
 
 async function solve() {
   if (!state.input) { showInputError("Hãy chọn hoặc nạp một bộ rập trước."); return; }
   const engine = selectedEngine();
+<<<<<<< HEAD
   const time = MODE_RUNTIME[engine];
+=======
+  const time = Number($("timeRange").value);
+>>>>>>> origin/main
   $("solveBtn").disabled = true;
   const prog = $("progress");
   prog.hidden = false;
@@ -865,6 +914,7 @@ async function solve() {
   $("progressLog").textContent = "";
   $("progressTime").textContent = `0 / ${time} giây`;
   hideTooltip();
+<<<<<<< HEAD
   startLive(engine);
   const logs = [];
   let budget = MODE_RUNTIME[engine];
@@ -961,6 +1011,26 @@ async function solve() {
     stopLive();
     $("progressTitle").textContent = `Lỗi: ${e.message}`;
     $("progressFill").style.width = "0%";
+=======
+  try {
+    const { job_id } = await api("/api/solve", { input: state.input, engine, time });
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 700));
+      const job = await api(`/api/job?id=${job_id}`);
+      if (job.status === "queued") { $("progressTitle").textContent = "Đang chờ lượt chạy trước xong…"; continue; }
+      const el = Math.min(job.elapsed, job.budget);
+      $("progressFill").style.width = `${Math.min(100, (job.elapsed / job.budget) * 100)}%`;
+      $("progressTime").textContent = `${fmtNum(el, 0)} / ${job.budget} giây`;
+      $("progressLog").textContent = (job.log || []).join("\n");
+      if (job.status === "done") { addRun(engine, job.result.solution, job.result.stats); break; }
+      if (job.status === "error") throw new Error(job.error || "Thuật toán gặp lỗi.");
+    }
+    prog.hidden = true;
+  } catch (e) {
+    $("progressTitle").textContent = `Lỗi: ${e.message}`;
+    $("progressFill").style.width = "0%";
+    setTimeout(() => { prog.hidden = true; }, 4000);
+>>>>>>> origin/main
   } finally {
     $("solveBtn").disabled = false;
   }
@@ -981,7 +1051,11 @@ function download(obj, name) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(obj)], { type: "application/json" }));
   const a = document.createElement("a");
   a.href = url; a.download = name; a.click();
+<<<<<<< HEAD
   requestAnimationFrame(() => URL.revokeObjectURL(url));
+=======
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+>>>>>>> origin/main
 }
 
 function baseName() {
@@ -999,12 +1073,30 @@ async function init() {
 
   try {
     state.info = await api("/api/info");
+<<<<<<< HEAD
   } catch { state.info = { sparrow: false, time_limit_max: 120 }; }
   const ok = state.info.sparrow;
   $("engineStatus").innerHTML = `<span class="dot ${ok ? "ok" : "off"}"></span>Thuật toán mạnh: ${ok ? "sẵn sàng" : "chưa build sparrow"}`;
   if (!ok) {
     $("strongEngine").title = "Sparrow chưa build; STRONG MODE sẽ dùng fallback 8 góc";
   }
+=======
+  } catch { state.info = { sparrow: false, time_limit_max: 115 }; }
+  const ok = state.info.sparrow;
+  $("engineStatus").innerHTML = `<span class="dot ${ok ? "ok" : "off"}"></span>Thuật toán mạnh: ${ok ? "sẵn sàng" : "chưa build sparrow"}`;
+  if (!ok) {
+    const lab = $("strongEngine");
+    lab.classList.add("disabled");
+    lab.querySelector("input").disabled = true;
+  }
+  $("timeRange").max = state.info.time_limit_max;
+
+  document.querySelectorAll("input[name=engine]").forEach((r) => r.addEventListener("change", () => {
+    $("timeRange").value = DEFAULT_TIME[selectedEngine()];
+    $("timeOut").textContent = $("timeRange").value;
+  }));
+  $("timeRange").addEventListener("input", () => { $("timeOut").textContent = $("timeRange").value; });
+>>>>>>> origin/main
   $("solveBtn").addEventListener("click", solve);
 
   $("sampleSelect").addEventListener("change", (e) => { if (e.target.value) loadSample(e.target.value); });

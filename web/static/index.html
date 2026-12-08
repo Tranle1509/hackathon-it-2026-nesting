@@ -55,18 +55,34 @@
             <input type="radio" name="engine" value="fast" checked>
             <span class="engine-body">
               <strong>Nhanh</strong>
+<<<<<<< HEAD
               <small>FAST MODE · Maximum runtime: 30 seconds.<br>Ưu tiên tốc độ.</small>
+=======
+              <small>Solver nền: đặt từng mảnh sát trái nhất có thể. Vài giây đến 30 giây.</small>
+>>>>>>> origin/main
             </span>
           </label>
           <label class="engine" id="strongEngine">
             <input type="radio" name="engine" value="strong">
             <span class="engine-body">
               <strong>Mạnh</strong>
+<<<<<<< HEAD
               <small>STRONG MODE · Maximum runtime: 120 seconds.<br>Ưu tiên chất lượng tối ưu.</small>
             </span>
           </label>
         </div>
                 <button class="btn btn-primary btn-block" id="solveBtn" type="button">Xếp vải <span aria-hidden="true">→</span></button>
+=======
+              <small>Tối thiểu hóa chồng lấn (sparrow): xếp thật chặt từng khối vài bộ, rồi ghép các khối dọc tấm vải. Gần 2 phút.</small>
+            </span>
+          </label>
+        </div>
+        <label class="field">
+          <span>Thời gian tối đa: <output id="timeOut">20</output> giây</span>
+          <input id="timeRange" type="range" min="5" max="115" step="5" value="20" aria-label="Thời gian tối đa (giây)">
+        </label>
+        <button class="btn btn-primary btn-block" id="solveBtn" type="button">Xếp vải <span aria-hidden="true">→</span></button>
+>>>>>>> origin/main
       </section>
 
       <section class="block">
@@ -98,12 +114,21 @@
         <div class="viewer" id="viewer">
           <svg id="fabric" role="img" aria-label="Sơ đồ xếp mảnh trên tấm vải"></svg>
           <div class="tooltip" id="tooltip" role="status" hidden></div>
+<<<<<<< HEAD
         </div>
         <div class="progress" id="progress" hidden>
           <div class="progress-box">
             <div class="progress-head"><strong id="progressTitle">Đang xếp…</strong><span id="progressTime">0 / 0 giây</span></div>
             <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
             <pre class="progress-log" id="progressLog"></pre>
+=======
+          <div class="progress" id="progress" hidden>
+            <div class="progress-box">
+              <div class="progress-head"><strong id="progressTitle">Đang xếp…</strong><span id="progressTime">0 / 0 giây</span></div>
+              <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+              <pre class="progress-log" id="progressLog"></pre>
+            </div>
+>>>>>>> origin/main
           </div>
         </div>
         <p class="viewer-hint">Lăn chuột để phóng to · kéo để di chuyển · bấm vào một mảnh để làm nổi cả bộ của nó · bấm nền để bỏ chọn</p>

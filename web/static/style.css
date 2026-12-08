@@ -237,6 +237,7 @@ input[type=range] { width: 100%; accent-color: var(--forest); }
 .piece:hover { stroke: #161616; }
 .dim .piece { opacity: .22; }
 .dim .piece.sel { opacity: 1; stroke: #161616; }
+<<<<<<< HEAD
 .staging-sheet { fill: rgba(251, 251, 248, .55); stroke: var(--line); stroke-dasharray: 28 18; }
 .staging-piece { opacity: .34; stroke: rgba(22, 22, 22, .42); pointer-events: none; }
 .piece.trying { stroke: #161616; stroke-width: 1.8 !important; }
@@ -246,6 +247,8 @@ input[type=range] { width: 100%; accent-color: var(--forest); }
   0% { filter: brightness(1.18) drop-shadow(0 0 2.2px rgba(37, 125, 224, .75)); }
   100% { filter: brightness(1) drop-shadow(0 0 0 transparent); }
 }
+=======
+>>>>>>> origin/main
 .viewer-hint { margin: 12px 0 0; font-size: 13px; color: var(--ink-3); }
 
 .tooltip {
@@ -257,10 +260,19 @@ input[type=range] { width: 100%; accent-color: var(--forest); }
 .tooltip .tt-row { display: flex; align-items: center; gap: 6px; }
 
 .progress {
+<<<<<<< HEAD
   margin-top: 12px; cursor: default;
 }
 .progress-box {
   width: 100%; background: var(--paper-2); border-top: 2px solid #222; padding: 14px 18px;
+=======
+  position: absolute; inset: 0; background: rgba(231, 231, 228, .86); display: grid; place-items: center; z-index: 2;
+  backdrop-filter: blur(1.5px); cursor: default;
+}
+.progress-box {
+  width: min(540px, 90%); background: var(--paper-2); border-top: 2px solid #222; padding: 18px 22px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .08);
+>>>>>>> origin/main
 }
 .progress-head { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; margin-bottom: 12px; }
 .progress-head strong { font-weight: 700; }

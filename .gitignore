@@ -1,6 +1,7 @@
 # Python
 __pycache__/
 *.pyc
+<<<<<<< HEAD
 .venv/
 
 # Public dataset: clone it from https://github.com/miqua2308/ITHackathon (see README)
@@ -11,6 +12,11 @@ ITHackathon/
 # Local generated answers and benchmark output
 output/
 out/
+=======
+
+# Public dataset: clone it from https://github.com/miqua2308/ITHackathon (see README)
+dataset/
+>>>>>>> origin/main
 
 # Third-party engines and their builds: rebuilt from source + patches/ (see README)
 engines/
