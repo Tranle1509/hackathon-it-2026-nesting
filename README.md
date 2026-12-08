@@ -82,8 +82,22 @@ Mở http://127.0.0.1:8000 rồi:
 5. **Chấm tệp đáp án:** tải lên một JSON đầu ra bất kỳ để chấm bằng checker; nếu sai, trang liệt kê từng vi phạm
    (mảnh ra ngoài vải, khe < 1 mm, thiếu mảnh, mảnh bị méo/lật…).
 
-Máy chủ chỉ dùng thư viện chuẩn Python (`web/server.py`), giao diện là HTML/CSS/JS thuần (`web/static/`).
-Mỗi lần chỉ chạy một tác vụ xếp vì cả hai thuật toán dùng gần hết nhân CPU.
+Máy chủ Python dùng NumPy và Shapely cho solver/checker (`web/requirements.txt`); giao diện là HTML/CSS/JS thuần
+(`web/static/`). Mỗi lần chỉ chạy một tác vụ xếp vì cả hai thuật toán dùng gần hết nhân CPU.
+
+## Deploy Vercel
+
+Ứng dụng cần Python server chạy nền để xử lý API, solver và luồng cập nhật trực tiếp; vì vậy Vercel chỉ phục vụ giao diện,
+còn backend chạy trên Render.
+
+1. Đẩy repository lên GitHub.
+2. Trên Render, tạo **Blueprint** từ repository này và deploy cấu hình trong `render.yaml`. Quá trình build cài các thư viện
+   cần thiết và tải bộ train công khai vào `dataset/`.
+3. Trên Vercel, import cùng repository. `vercel.json` đã build giao diện và chuyển tiếp `/api/*` tới backend Render.
+4. Chờ Render báo backend healthy, sau đó mở URL Vercel để kiểm tra.
+
+Render Free có tài nguyên CPU hạn chế và có thể ngủ khi không hoạt động; lần gọi đầu có thể chậm và solver chạy chậm hơn máy
+cá nhân. Backend trên Linux dùng solver dự phòng cho chế độ **Mạnh** nếu chưa build engine Sparrow cho Linux.
 
 ## Kiểm tra trên trang demo (https://it-hackathon-2026.vercel.app/)
 

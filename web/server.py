@@ -25,7 +25,6 @@ from nest.geometry import instance_from_dict             # noqa: E402
 from nest.site_format import to_site                     # noqa: E402
 
 STATIC = os.path.join(ROOT, "web", "static")
-<<<<<<< HEAD
 TRAIN_CANDIDATES = (
     os.path.join(ROOT, "dataset", "train"),
     os.path.join(ROOT, "ITHackathon-main", "train"),
@@ -36,19 +35,12 @@ MAX_BODY = 32 * 1024 * 1024
 FAST_SECONDS = 30
 STRONG_SECONDS = 120
 TIME_LIMIT_MAX = STRONG_SECONDS
-=======
-TRAIN = os.path.join(ROOT, "dataset", "train")
-SAMPLE_RE = re.compile(r"^set_\d{6}\.json$")
-MAX_BODY = 32 * 1024 * 1024
-TIME_LIMIT_MAX = 115          # stay inside the contest's 2 minutes per set
->>>>>>> origin/main
 
 JOBS = {}
 JOBS_LOCK = threading.Lock()
 SOLVE_LOCK = threading.Lock()  # one solve at a time: both engines use most CPU cores
 
 
-<<<<<<< HEAD
 def train_dir():
     """Return the first training dataset directory containing sample JSON files."""
     for path in TRAIN_CANDIDATES:
@@ -61,8 +53,6 @@ def train_dir():
     return TRAIN_CANDIDATES[0]
 
 
-=======
->>>>>>> origin/main
 def sparrow_available():
     return os.path.exists(sparrow_bridge.SPARROW_EXE)
 
@@ -107,7 +97,6 @@ def drop_until_valid(inst, sol):
 
 def run_job(job_id, inst, engine, seconds):
     job = JOBS[job_id]
-<<<<<<< HEAD
     cond = job["cond"]
 
     def emit(ev_name, payload):
@@ -155,27 +144,11 @@ def run_job(job_id, inst, engine, seconds):
                 angles = [k * math.pi / 2 for k in range(4)]
                 sol, _ = blf.solve(inst, time_limit=seconds, angles=angles,
                                    start_ratio=0.72, on_place=on_place, on_solution=on_solution)
-=======
-    with SOLVE_LOCK:
-        job["status"] = "running"
-        job["started"] = time.time()
-        log = job["log"].append
-        try:
-            if engine == "strong":
-                if not sparrow_available():
-                    raise RuntimeError("Chưa build sparrow (engines/sparrow/target/release/sparrow.exe).")
-                sol, _ = solve_sparrow.solve(inst, seconds, log=log)
-            else:
-                log("Solver nền: xếp tham lam theo biên phải, 4 góc xoay")
-                angles = [k * math.pi / 2 for k in range(4)]
-                sol, _ = blf.solve(inst, time_limit=seconds, angles=angles)
->>>>>>> origin/main
             sol = drop_until_valid(inst, sol)
             elapsed = time.time() - job["started"]
             job["result"] = {"solution": sol, "stats": result_stats(inst, sol, elapsed, engine)}
             job["status"] = "done"
             log(f"Xong: {job['result']['stats']['n']} bộ sau {elapsed:.1f} giây")
-<<<<<<< HEAD
             emit("done", {"result": job["result"], "elapsed": elapsed})
         except Exception as e:  # report to the page instead of killing the thread
             job["status"] = "error"
@@ -184,12 +157,6 @@ def run_job(job_id, inst, engine, seconds):
             job["log"].append(tb)
             emit("log", {"line": tb, "elapsed": (time.time() - job["started"]) if job.get("started") else 0.0})
             emit("job_error", {"error": str(e)})
-=======
-        except Exception as e:  # report to the page instead of killing the thread
-            job["status"] = "error"
-            job["error"] = str(e)
-            log(traceback.format_exc(limit=2))
->>>>>>> origin/main
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -230,7 +197,6 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-<<<<<<< HEAD
     def stream_job(self, job):
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -262,8 +228,6 @@ class Handler(BaseHTTPRequestHandler):
             if finished and cursor >= len(events):
                 break
 
-=======
->>>>>>> origin/main
     # ---------- routes
     def do_GET(self):
         url = urlparse(self.path)
@@ -280,7 +244,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_file(path, types[ext])
             return self.send_error_json("Không có tệp này.", HTTPStatus.NOT_FOUND)
         if url.path == "/api/info":
-<<<<<<< HEAD
             return self.send_json({
                 "sparrow": sparrow_available(),
                 "fast_seconds": FAST_SECONDS,
@@ -298,17 +261,6 @@ class Handler(BaseHTTPRequestHandler):
             if not SAMPLE_RE.match(name) or not os.path.isfile(path):
                 return self.send_error_json("Không tìm thấy bộ mẫu.", HTTPStatus.NOT_FOUND)
             with open(path, encoding="utf-8") as f:
-=======
-            return self.send_json({"sparrow": sparrow_available(), "time_limit_max": TIME_LIMIT_MAX})
-        if url.path == "/api/samples":
-            names = sorted(f for f in os.listdir(TRAIN) if SAMPLE_RE.match(f)) if os.path.isdir(TRAIN) else []
-            return self.send_json({"names": names})
-        if url.path == "/api/sample":
-            name = (q.get("name") or [""])[0]
-            if not SAMPLE_RE.match(name) or not os.path.isfile(os.path.join(TRAIN, name)):
-                return self.send_error_json("Không tìm thấy bộ mẫu.", HTTPStatus.NOT_FOUND)
-            with open(os.path.join(TRAIN, name), encoding="utf-8") as f:
->>>>>>> origin/main
                 return self.send_json({"name": name, "input": json.load(f)})
         if url.path == "/api/job":
             job = JOBS.get((q.get("id") or [""])[0])
@@ -317,14 +269,11 @@ class Handler(BaseHTTPRequestHandler):
             out = {k: job.get(k) for k in ("status", "engine", "budget", "log", "error", "result")}
             out["elapsed"] = time.time() - job["started"] if job.get("started") else 0
             return self.send_json(out)
-<<<<<<< HEAD
         if url.path == "/api/stream":
             job = JOBS.get((q.get("id") or [""])[0])
             if not job:
                 return self.send_error_json("Không có tác vụ này.", HTTPStatus.NOT_FOUND)
             return self.stream_job(job)
-=======
->>>>>>> origin/main
         return self.send_error_json("Không có đường dẫn này.", HTTPStatus.NOT_FOUND)
 
     def do_POST(self):
@@ -337,21 +286,11 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/solve":
                 inst = instance_from_dict(body.get("input"))
                 engine = "strong" if body.get("engine") == "strong" else "fast"
-<<<<<<< HEAD
                 seconds = STRONG_SECONDS if engine == "strong" else FAST_SECONDS
                 job_id = uuid.uuid4().hex[:12]
                 with JOBS_LOCK:
                     JOBS[job_id] = {"status": "queued", "engine": engine, "budget": seconds, "log": [],
                                     "started": None, "events": [], "cond": threading.Condition()}
-=======
-                seconds = int(min(TIME_LIMIT_MAX, max(5, float(body.get("time") or 30))))
-                if engine == "strong":
-                    seconds = max(30, seconds)      # greedy floor + at least one useful sparrow round
-                job_id = uuid.uuid4().hex[:12]
-                with JOBS_LOCK:
-                    JOBS[job_id] = {"status": "queued", "engine": engine, "budget": seconds, "log": [],
-                                    "started": None}
->>>>>>> origin/main
                 threading.Thread(target=run_job, args=(job_id, inst, engine, seconds), daemon=True).start()
                 return self.send_json({"job_id": job_id})
             if url.path == "/api/check":
@@ -370,10 +309,10 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")))
     a = ap.parse_args()
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
-    print(f"Web demo: http://127.0.0.1:{a.port}", flush=True)
+    srv = ThreadingHTTPServer(("0.0.0.0", a.port), Handler)
+    print(f"Web demo: http://0.0.0.0:{a.port}", flush=True)
     srv.serve_forever()
 
 

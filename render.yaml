@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: nesting-solver-api-tranle1509
+    runtime: python
+    plan: free
+    buildCommand: pip install -r web/requirements.txt && git clone --depth 1 https://github.com/miqua2308/ITHackathon.git dataset
+    startCommand: python web/server.py
+    healthCheckPath: /api/info
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
