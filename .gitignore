@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Public dataset: clone it from https://github.com/miqua2308/ITHackathon (see README)
+dataset/
+ITHackathon-main/
+ITHackathon/
+
+# Local generated answers and benchmark output
+output/
+out/
+
+# Third-party engines and their builds: rebuilt from source + patches/ (see README)
+engines/
+
+# Generated answers, SVGs and benchmark results
+out/
+
+# Training data of the NOTE models (python -m note.ml data); the trained models (*.json) are kept
+note/models/*.npz
+
+# Local Claude settings (keep only the dev-server launch config)
+.claude/*
+!.claude/launch.json

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sơ đồ cắt vải · IT Hackathon 2026</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-main">
+      <div class="kicker"><span class="tagbox">IT Hackathon 2026</span><span class="eyebrow">Bài toán xếp rập lên vải</span></div>
+      <div class="hero-stat" aria-hidden="true"><span class="big">2</span><span class="small">phút<br>mỗi đầu vào</span></div>
+      <h1 class="display">Sơ đồ cắt vải</h1>
+    </div>
+    <div class="hero-side">
+      <div class="callout">
+        <span class="eyebrow">Mục tiêu</span>
+        <p>Xếp nhiều bộ rập đầy đủ nhất lên tấm vải, ít vải thừa nhất. Mảnh cách nhau ít nhất 1 mm, xoay tự do; mọi đáp án đều qua checker theo đúng luật đề.</p>
+      </div>
+      <div class="engine-status" id="engineStatus" aria-live="polite"></div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel" aria-label="Thiết lập">
+      <section class="block">
+        <h2 class="section-head"><span class="tagbox">01 / 03</span><span class="eyebrow">Bộ rập</span></h2>
+        <label class="field">
+          <span>Bộ mẫu từ dữ liệu train</span>
+          <select id="sampleSelect" aria-label="Chọn bộ mẫu"></select>
+        </label>
+        <div class="row-buttons">
+          <label class="btn btn-ghost" for="inputFile">Mở tệp JSON <span class="arr" aria-hidden="true">↗</span></label>
+          <input id="inputFile" type="file" accept=".json,application/json" hidden>
+          <button class="btn btn-ghost" id="togglePaste" type="button" aria-expanded="false">Dán JSON</button>
+        </div>
+        <div id="pasteBox" class="paste" hidden>
+          <textarea id="pasteArea" spellcheck="false" aria-label="Dán JSON đầu vào" placeholder='{"L": 6000, "W": 1500, "pieces": [...]}'></textarea>
+          <button class="btn btn-ghost" id="pasteApply" type="button">Dùng JSON này</button>
+        </div>
+        <p class="msg msg-error" id="inputError" role="alert" hidden></p>
+
+        <dl class="facts" id="facts"></dl>
+        <div class="legend" id="legend" aria-label="Các loại mảnh trong một bộ"></div>
+      </section>
+
+      <section class="block">
+        <h2 class="section-head"><span class="tagbox">02 / 03</span><span class="eyebrow">Thuật toán</span></h2>
+        <div class="engines" role="radiogroup" aria-label="Chọn thuật toán">
+          <label class="engine">
+            <input type="radio" name="engine" value="fast" checked>
+            <span class="engine-body">
+              <strong>Nhanh</strong>
+              <small>FAST MODE · Maximum runtime: 30 seconds.<br>Ưu tiên tốc độ.</small>
+            </span>
+          </label>
+          <label class="engine" id="strongEngine">
+            <input type="radio" name="engine" value="strong">
+            <span class="engine-body">
+              <strong>Mạnh</strong>
+              <small>STRONG MODE · Maximum runtime: 120 seconds.<br>Ưu tiên chất lượng tối ưu.</small>
+            </span>
+          </label>
+        </div>
+                <button class="btn btn-primary btn-block" id="solveBtn" type="button">Xếp vải <span aria-hidden="true">→</span></button>
+      </section>
+
+      <section class="block">
+        <h2 class="section-head"><span class="tagbox">03 / 03</span><span class="eyebrow">Chấm đáp án có sẵn</span></h2>
+        <p class="hint">Tải lên JSON đầu ra (placements) để chấm bằng checker theo đúng luật đề.</p>
+        <label class="btn btn-ghost btn-block" for="solutionFile">Chấm tệp đáp án <span class="arr" aria-hidden="true">↗</span></label>
+        <input id="solutionFile" type="file" accept=".json,application/json" hidden>
+      </section>
+    </aside>
+
+    <section class="content" aria-label="Kết quả">
+      <div class="kpis" id="kpis">
+        <div class="kpi"><span class="kpi-label">Số bộ xếp được</span><span class="kpi-value" id="kpiSets">–</span><span class="kpi-sub" id="kpiSetsSub">&nbsp;</span></div>
+        <div class="kpi"><span class="kpi-label">Tỉ lệ dùng vải</span><span class="kpi-value" id="kpiUtil">–</span><span class="kpi-sub" id="kpiUtilSub">&nbsp;</span></div>
+        <div class="kpi"><span class="kpi-label">Vải thừa (WA)</span><span class="kpi-value" id="kpiWaste">–</span><span class="kpi-sub" id="kpiWasteSub">&nbsp;</span></div>
+        <div class="kpi"><span class="kpi-label">Thời gian chạy</span><span class="kpi-value" id="kpiTime">–</span><span class="kpi-sub" id="kpiTimeSub">&nbsp;</span></div>
+        <div class="kpi kpi-dark"><span class="kpi-label">Checker</span><span class="kpi-value kpi-status" id="kpiStatus">–</span><span class="kpi-sub" id="kpiStatusSub">&nbsp;</span></div>
+      </div>
+
+      <div class="card viewer-card">
+        <div class="viewer-bar">
+          <div class="viewer-title" id="viewerTitle">Tấm vải 6000 × 1500 mm</div>
+          <div class="viewer-tools">
+            <button class="icon-btn" id="zoomOut" type="button" aria-label="Thu nhỏ">−</button>
+            <button class="icon-btn" id="zoomFit" type="button" aria-label="Vừa khung">⤢</button>
+            <button class="icon-btn" id="zoomIn" type="button" aria-label="Phóng to">+</button>
+          </div>
+        </div>
+        <div class="viewer" id="viewer">
+          <svg id="fabric" role="img" aria-label="Sơ đồ xếp mảnh trên tấm vải"></svg>
+          <div class="tooltip" id="tooltip" role="status" hidden></div>
+        </div>
+        <div class="progress" id="progress" hidden>
+          <div class="progress-box">
+            <div class="progress-head"><strong id="progressTitle">Đang xếp…</strong><span id="progressTime">0 / 0 giây</span></div>
+            <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+            <pre class="progress-log" id="progressLog"></pre>
+          </div>
+        </div>
+        <p class="viewer-hint">Lăn chuột để phóng to · kéo để di chuyển · bấm vào một mảnh để làm nổi cả bộ của nó · bấm nền để bỏ chọn</p>
+        <ul class="errors" id="errors" hidden></ul>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2 class="display">Các lần chạy</h2>
+          <div class="row-buttons">
+            <button class="btn btn-ghost" id="dlOfficial" type="button" disabled>Tải JSON đáp án <span class="arr" aria-hidden="true">↓</span></button>
+            <button class="btn btn-ghost" id="dlSite" type="button" disabled>Tải JSON cho trang BTC <span class="arr" aria-hidden="true">↓</span></button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="runs" aria-label="Lịch sử các lần chạy">
+            <thead><tr><th>#</th><th>Bộ rập</th><th>Thuật toán</th><th class="num">Số bộ</th><th class="num">Dùng vải</th><th class="num">Vải thừa (mm²)</th><th class="num">Thời gian</th><th>Checker</th></tr></thead>
+            <tbody id="runsBody"><tr class="empty"><td colspan="8">Chưa có lần chạy nào. Chọn bộ rập rồi bấm “Xếp vải”.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span class="eyebrow">Minh bạch</span>
+    <p>Kết quả do thuật toán tối ưu hình học tạo ra, không phải mô hình AI tạo sinh, và luôn được checker kiểm tra lại trước khi hiển thị.
+    Thuật toán “Mạnh” dùng mã nguồn mở sparrow (MIT, có chỉnh sửa: dừng sớm khi dải vừa tấm vải) và jagua-rs (MPL-2.0). Mã của demo được viết với sự hỗ trợ của trợ lý lập trình AI (Claude).</p>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

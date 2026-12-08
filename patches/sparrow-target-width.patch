@@ -1,0 +1,115 @@
+diff --git a/cli/src/args.rs b/cli/src/args.rs
+index 60ae266..cfb099a 100644
+--- a/cli/src/args.rs
++++ b/cli/src/args.rs
+@@ -31,6 +31,18 @@ pub struct MainCli {
+     /// Number of worker threads used by the separator
+     #[arg(long)]
+     pub workers: Option<NonZeroUsize>,
++
++    /// Stop as soon as a feasible solution is at most this wide
++    #[arg(long, help = "Stop as soon as a feasible strip of at most this width is found")]
++    pub target_width: Option<f32>,
++
++    /// Polygon simplification tolerance (largest relative inflation of an item); 0 disables it
++    #[arg(long, help = "Polygon simplification tolerance (default 0.001); 0 disables simplification")]
++    pub simpl_tolerance: Option<f32>,
++
++    /// Narrow concavities (relative width and area) up to this ratio are closed; 0 disables it
++    #[arg(long, help = "Close concavities narrower than this ratio (default 0.01); 0 keeps all concavities")]
++    pub concavity_cutoff: Option<f32>,
+ }
+ 
+ impl MainCli {
+@@ -45,5 +57,17 @@ impl MainCli {
+             config.expl_cfg.separator_config.n_workers = workers.get();
+             config.cmpr_cfg.separator_config.n_workers = workers.get();
+         }
++        if let Some(target) = self.target_width {
++            warn!("[MAIN] stopping early at target strip width: {target}");
++            sparrow::config::set_target_width(target);
++        }
++        if let Some(t) = self.simpl_tolerance {
++            warn!("[MAIN] overriding polygon simplification tolerance: {t}");
++            config.poly_simpl_tolerance = if t > 0.0 { Some(t) } else { None };
++        }
++        if let Some(c) = self.concavity_cutoff {
++            warn!("[MAIN] overriding narrow concavity cutoff: {c}");
++            config.narrow_concavity_cutoff_ratio = if c > 0.0 { Some((c, c)) } else { None };
++        }
+     }
+ }
+diff --git a/src/config.rs b/src/config.rs
+index 98c1cfb..82c40c5 100644
+--- a/src/config.rs
++++ b/src/config.rs
+@@ -2,8 +2,24 @@ use crate::optimizer::separator::SeparatorConfig;
+ use crate::sample::search::SampleConfig;
+ use jagua_rs::collision_detection::CDEConfig;
+ use jagua_rs::geometry::fail_fast::SPSurrogateConfig;
++use std::sync::atomic::{AtomicU32, Ordering};
+ use std::time::Duration;
+ 
++/// Optional target strip width (stored as f32 bits, 0 = disabled).
++/// When set, optimization stops as soon as a feasible solution is at most this wide.
++static TARGET_WIDTH_BITS: AtomicU32 = AtomicU32::new(0);
++
++pub fn set_target_width(width: f32) {
++    TARGET_WIDTH_BITS.store(width.to_bits(), Ordering::Relaxed);
++}
++
++pub fn target_width() -> Option<f32> {
++    match TARGET_WIDTH_BITS.load(Ordering::Relaxed) {
++        0 => None,
++        bits => Some(f32::from_bits(bits)),
++    }
++}
++
+ #[derive(Debug, Clone, Copy)]
+ pub struct SparrowConfig {
+     pub rng_seed: Option<usize>,
+diff --git a/src/optimizer/compress.rs b/src/optimizer/compress.rs
+index 65d4894..6b4885a 100644
+--- a/src/optimizer/compress.rs
++++ b/src/optimizer/compress.rs
+@@ -49,6 +49,10 @@ pub fn compression_phase(
+                 info!("[CMPR] success at {:.3}% ({:.3} | {:.3}%)", step * 100.0, compacted_sol.strip_width(), compacted_sol.density() * 100.0);
+                 sol_listener.report(ReportType::CmprFeas, &compacted_sol);
+                 best_sol = compacted_sol;
++                if let Some(target) = crate::config::target_width() && best_sol.strip_width() <= target {
++                    info!("[CMPR] target width {:.3} reached", target);
++                    break;
++                }
+             }
+             None => {
+                 info!("[CMPR] failed at {:.3}%", step * 100.0);
+diff --git a/src/optimizer/explore.rs b/src/optimizer/explore.rs
+index fab6e2e..10f50ad 100644
+--- a/src/optimizer/explore.rs
++++ b/src/optimizer/explore.rs
+@@ -47,6 +47,10 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
+                 feasible_sols.push(local_best.0.clone());
+                 sol_listener.report(ReportType::ExplFeas, &local_best.0);
+             }
++            if let Some(target) = crate::config::target_width() && current_width <= target {
++                info!("[EXPL] target width {:.3} reached (width: {:.3})", target, current_width);
++                break;
++            }
+             // Shrink the strip width and clear the infeasible solution pool
+             let next_width = current_width * (1.0 - config.shrink_step);
+             if next_width < width_lower_bound || next_width >= current_width {
+diff --git a/src/optimizer/mod.rs b/src/optimizer/mod.rs
+index 4fb66f0..fb01f98 100644
+--- a/src/optimizer/mod.rs
++++ b/src/optimizer/mod.rs
+@@ -62,6 +62,10 @@ pub fn optimize(
+         expl_config,
+     );
+     let final_explore_sol = solutions.into_iter().last().unwrap();
++    if let Some(target) = crate::config::target_width() && final_explore_sol.strip_width() <= target {
++        sol_listener.report(ReportType::Final, &final_explore_sol);
++        return Ok(final_explore_sol);
++    }
+ 
+     // Start the compression phase from the final solution from the exploration phase
+     sol_listener.report_phase(OptimizationPhase::Compression);
